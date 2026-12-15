@@ -1382,16 +1382,46 @@ function buildCabin(v) {
       steerSpin = wheelPivot;
     }
 
-    // Live speed & RPM cluster behind the steering wheel (the GLB's own gauges are a painted texture)
-    dashCluster = new DashCluster();
-    const gaugeScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.235, 0.088), dashCluster.mat);
-    gaugeScreen.position.set(eyeX, 0.965, -0.63);
-    gaugeScreen.rotation.x = -0.12;
-    setLayer(gaugeScreen, 1);
-    g.add(gaugeScreen);
-
     setLayer(root, 1);
     g.add(root);
+
+    // Live speed & RPM cluster: snapped onto the GLB's own painted gauge face so it aligns
+    // exactly with the binnacle instead of floating in front of it.
+    dashCluster = new DashCluster();
+    let clusterFace = null;
+    root.traverse((c) => {
+      // GLTFLoader strips dots from names: corolla_e180_dashboard_M_dashboard.001_0 -> ..._M_dashboard001_0
+      const nm = (c.name || '').replace(/\./g, '');
+      if (c.isMesh && nm.includes('M_dashboard001')) clusterFace = c;
+    });
+    const CLUSTER_ASPECT = 1024 / 384; // DashCluster canvas, keep dials round
+    let gw = 0.235, gh = 0.088;
+    const gpos = new THREE.Vector3(eyeX, 0.965, -0.63);
+    let gtilt = -0.12;
+    if (clusterFace) {
+      g.updateMatrixWorld(true);
+      // Cluster face bounds expressed in the cabin group's local space
+      const rel = new THREE.Matrix4().copy(g.matrixWorld).invert().multiply(clusterFace.matrixWorld);
+      clusterFace.geometry.computeBoundingBox();
+      const box = clusterFace.geometry.boundingBox.clone().applyMatrix4(rel);
+      const bw = box.max.x - box.min.x;
+      const bh = box.max.y - box.min.y;
+      const bd = box.max.z - box.min.z;
+      if (bw > 0.05 && bw < 0.6 && bh > 0.03 && bh < 0.3) {
+        // Fill the painted face, keeping the canvas aspect so the dials stay round
+        gh = bh * 0.98;
+        gw = gh * CLUSTER_ASPECT;
+        if (gw > bw) { gw = bw * 0.99; gh = gw / CLUSTER_ASPECT; }
+        gpos.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.004);
+        // Match the painted face's own backward lean
+        gtilt = -Math.atan2(bd, bh);
+      }
+    }
+    const gaugeScreen = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), dashCluster.mat);
+    gaugeScreen.position.copy(gpos);
+    gaugeScreen.rotation.x = gtilt;
+    setLayer(gaugeScreen, 1);
+    g.add(gaugeScreen);
 
     // Live rearview on the Corolla's own mirror glass, so the picture sits exactly inside its housing
     if (rearGlass) {

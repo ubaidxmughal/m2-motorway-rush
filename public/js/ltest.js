@@ -2225,8 +2225,7 @@ function animate(now) {
     && !document.body.classList.contains('cine-on');
   mirrorsLayer.classList.toggle('hidden', !showMirrors);
 
-  // IN CAR: feeds go onto the real mirror glass. A HUD frame stays only for a mirror that has no glass in view
-  // (the far-side wing mirror sits outside the windshield view on normal screens).
+  // IN CAR: feeds go onto the real mirror glass only — no flat HUD panels in the cabin, clean like a real car.
   const glass = CAM_MODES[camIdx].id === 'cabin' ? cabinMirrors : null;
   const on3d = { left: false, right: false, rear: false };
   if (glass) {
@@ -2235,14 +2234,12 @@ function animate(now) {
       const mesh = glass[k];
       if (!mesh) continue;
       mesh.material.color.setScalar(showMirrors ? 1 : 0.03);
-      // Glass well inside the picture replaces its HUD frame; glass only peeking in at the edge still gets a live feed
       const edge = showMirrors ? glassEdgeDistance(mesh) : Infinity;
-      on3d[k] = edge < 0.9;
       if (edge < 1.2) renderMirrorTarget(MIRROR_CAMS[k], mirrorTargets[k], k === 'rear' ? glass.rearAspect : glass.sideAspect);
     }
     renderer.setRenderTarget(null);
+    on3d.left = on3d.right = on3d.rear = true;
   }
-  mirrorsLayer.classList.toggle('cabin-view', !!glass);
   mirrorLeftEl.style.display = on3d.left ? 'none' : '';
   mirrorRightEl.style.display = on3d.right ? 'none' : '';
   mirrorCenterEl.style.display = on3d.rear ? 'none' : '';

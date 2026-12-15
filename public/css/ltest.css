@@ -428,12 +428,6 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 }
 .mirror-side.left { left: 2.2vw; }
 .mirror-side.right { right: 2.2vw; }
-/* IN CAR: the rearview and driver-side mirror live on the 3D glass. The far-side (left) wing mirror is outside
-   the windshield view, so its frame stays, parked on the passenger dash clear of the 3D rearview mirror. */
-#mirrors-layer.cabin-view .mirror-side.left { top: 60vh; }
-@media (max-height: 760px) {
-  #mirrors-layer.cabin-view .mirror-side.left { top: auto; bottom: 16px; left: 214px; }
-}
 .rev-guides {
   position: absolute; inset: 0;
   border-radius: inherit;

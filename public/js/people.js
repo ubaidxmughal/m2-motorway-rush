@@ -325,6 +325,7 @@ function roofAbove(view, parent, x, z, minY, people) {
     for (const c of o.children) collect(c);
   };
   collect(parent);
+  if (!meshes.length) return undefined; // GLB body still loading: don't cache, the caller retries later
   _ray.set(parent.localToWorld(_rv.set(x, 4, z)), _down);
   let roof = null;
   for (const h of _ray.intersectObjects(meshes, false)) {
@@ -334,16 +335,22 @@ function roofAbove(view, parent, x, z, minY, people) {
   roofCache.set(key, roof);
   return roof;
 }
+// Returns false while the car body hasn't loaded yet (the caller schedules a retry);
+// idempotent, so a retry recomputes from the nominal seat placement.
 function fitHeadroom(view, s, o, p) {
+  const base = p.userData.fitBase || (p.userData.fitBase = { y: p.position.y, s: p.scale.y });
   const roof = roofAbove(view, s.parent, o.x, o.z, o.y + 0.9, [...s.persons, p]);
-  if (roof == null) return;
+  if (roof === undefined) return false;
+  if (roof == null) return true;
   const room = roof - HEAD_GAP;
   let y = o.y, sc = o.s || 1;
-  if (y + SEATED_TOP * sc <= room) return;
-  y = Math.max(o.y - 0.14, room - SEATED_TOP * sc); // sink into the cushion a little first (at most 12 cm)
-  if (y + SEATED_TOP * sc > room) sc = Math.max(0.78, (room - y) / SEATED_TOP); // then a smaller person
-  p.position.y = y;
-  p.scale.multiplyScalar(sc / (o.s || 1));
+  if (y + SEATED_TOP * sc > room) {
+    y = Math.max(o.y - 0.14, room - SEATED_TOP * sc); // sink into the cushion a little first (at most 12 cm)
+    if (y + SEATED_TOP * sc > room) sc = Math.max(0.78, (room - y) / SEATED_TOP); // then a smaller person
+  }
+  p.position.y = base.y + (y - o.y);
+  p.scale.multiplyScalar((base.s * (sc / (o.s || 1))) / p.scale.y);
+  return true;
 }
 function fill(view, s) {
   for (const o of s.placements) {
@@ -353,7 +360,10 @@ function fill(view, s) {
     if (!p) continue;
     p.scale.multiplyScalar(o.s || 1);
     placeSeated(p, s.parent, o);
-    if (o.x != null && o.z != null) fitHeadroom(view, s, o, p); // [people] keep heads under the roof
+    if (o.x != null && o.z != null) {
+      p.userData.seatO = o;
+      if (!fitHeadroom(view, s, o, p)) s.refit = true; // body not loaded yet: retry in tick()
+    }
     p.userData.seatRole = o.role;
     p.userData.hideNear = s.driverHide;
     s.persons.push(p);
@@ -382,6 +392,11 @@ export function tick(camera, dt = 0.016) {
       const want = d < CAP.cull && count < CAP.max;
       if (want) {
         if (!s.built) fill(view, s);
+        else if (s.refit) {
+          // the car body finished loading after the people sat down: fit the heads under the roof now
+          s.refit = false;
+          for (const p of s.persons) if (p.userData.seatO && !fitHeadroom(view, s, p.userData.seatO, p)) s.refit = true;
+        }
         count += s.persons.length;
       } else if (s.built) {
         for (const p of s.persons) p.release();

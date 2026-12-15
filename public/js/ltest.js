@@ -56,8 +56,6 @@ const CAR_META = {
   corolla:     { name: 'Toyota Corolla',      wheelbase: 2.70, maxSteer: 0.60, accel: 5.5, maxSpeed: 12.0 },
   civic:       { name: 'Honda Civic',         wheelbase: 2.73, maxSteer: 0.58, accel: 5.8, maxSpeed: 12.5 },
   city:        { name: 'Honda City',          wheelbase: 2.60, maxSteer: 0.61, accel: 5.4, maxSpeed: 12.0 },
-  hiace:       { name: 'Toyota Hiace',        wheelbase: 2.57, maxSteer: 0.62, accel: 4.8, maxSpeed: 11.0 },
-  hilux:       { name: 'Toyota Hilux',        wheelbase: 3.09, maxSteer: 0.54, accel: 5.2, maxSpeed: 11.5 },
   fortuner:    { name: 'Toyota Fortuner',     wheelbase: 2.75, maxSteer: 0.57, accel: 5.4, maxSpeed: 11.5 },
   landcruiser: { name: 'Toyota Land Cruiser', wheelbase: 2.85, maxSteer: 0.56, accel: 5.6, maxSpeed: 12.0 },
 };

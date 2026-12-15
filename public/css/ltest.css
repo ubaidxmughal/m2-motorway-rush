@@ -268,7 +268,17 @@ html, body {
   box-shadow: 0 10px 28px rgba(0,0,0,0.4);
   font-size: 12.5px; line-height: 1.45; color: #d5e8dc;
 }
-#howto b { display: block; color: #ffd766; letter-spacing: 0.08em; font-size: 11px; text-transform: uppercase; margin-bottom: 2px; }
+#howto b { display: block; color: #ffd766; letter-spacing: 0.08em; font-size: 11px; text-transform: uppercase; margin-bottom: 2px; padding-right: 22px; }
+#howto-close {
+  position: absolute; top: 8px; right: 8px;
+  width: 24px; height: 24px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.08);
+  color: #d5e8dc; font-size: 16px; line-height: 1;
+  display: grid; place-items: center;
+  cursor: pointer; transition: all 0.15s ease;
+}
+#howto-close:hover { background: rgba(239, 68, 68, 0.35); border-color: rgba(239, 68, 68, 0.65); color: #fff; }
 #howto kbd {
   background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
   border-radius: 4px; padding: 0 4px; font-size: 10px; color: #fff;

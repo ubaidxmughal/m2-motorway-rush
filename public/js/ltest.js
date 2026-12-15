@@ -4,6 +4,7 @@ import { loadModels, loadHd } from './models.js';
 import { makeVehicle, paintVehicle, getModel } from './vehicles.js';
 import { rollWheels } from './wheels.js';
 import { loadPeople, createOfficer } from './people.js';
+import { vegetation } from './trees.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -34,8 +35,10 @@ const mirrorCenterEl = document.getElementById('mirror-center');
 const btnMirrors = document.getElementById('btn-mirrors');
 const briefSkip = document.getElementById('brief-skip');
 const howto = document.getElementById('howto');
+const howtoClose = document.getElementById('howto-close');
 const how1 = document.getElementById('how-1');
 const how2 = document.getElementById('how-2');
+if (howtoClose) howtoClose.addEventListener('click', () => howto.classList.add('hidden'));
 
 // ---- Car specs ----
 const CAR_META = {
@@ -136,8 +139,20 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8ec5e8);
-scene.fog = new THREE.Fog(0x8ec5e8, 55, 160);
+scene.background = new THREE.Color(0xc4d3de);
+scene.fog = new THREE.Fog(0xc4d3de, 65, 195);
+
+// Real photographic daylight sky & clouds dome (reuses assets/sky/day.jpg from M-2 world)
+{
+  const skyTex = new THREE.TextureLoader().load('/assets/sky/day.jpg');
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  skyTex.wrapS = THREE.RepeatWrapping;
+  const skyGeo = new THREE.SphereGeometry(185, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.54);
+  const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  skyDome.renderOrder = -10;
+  scene.add(skyDome);
+}
 
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 250);
 camera.position.set(0, 1.2, 8);
@@ -145,9 +160,9 @@ camera.layers.enable(1);
 camera.layers.enable(2);
 
 // Side mirrors are the size of a real mirror seen from the seat. Rearview is wider and shorter.
-const camLeftMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 80);
-const camRightMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 80);
-const camRearMirror = new THREE.PerspectiveCamera(48, 168 / 52, 0.1, 70);
+const camLeftMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 120);
+const camRightMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 120);
+const camRearMirror = new THREE.PerspectiveCamera(58, 192 / 58, 0.1, 140);
 for (const c of [camLeftMirror, camRightMirror, camRearMirror]) c.layers.enable(2);
 
 // Sun & sky lighting
@@ -405,22 +420,16 @@ function buildEnvironment() {
   flagMesh.position.set(-9.9, 7.6, -8.6);
   scene.add(flagMesh);
 
-  // Trees around perimeter
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3e28, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5e2e, roughness: 0.85 });
-  const treeCoords = [
-    [-18, -18], [-8, -19], [6, -19], [19, -19], [28, -14],
-    [28, 4], [28, 17], [-18, 16], [-6, 18], [14, 18],
+  // Real Pakistani trees around perimeter (reuses instanced species from trees.js)
+  const veg = vegetation({ scene, renderer }, { owned: [] });
+  const treeSpecs = [
+    ['shisham', -18, -19, 1.05], ['neem', -8, -20, 1.0], ['euc', 5, -20, 1.05],
+    ['shisham', 18, -20, 1.1], ['poplar', 29, -15, 1.0], ['neem', 30, 3, 1.05],
+    ['kikar', 29, 18, 1.0], ['shisham', -19, 16, 1.05], ['euc', -7, 19, 1.0],
+    ['neem', 14, 19, 1.05], ['euc', -25, -8, 1.1], ['shisham', 36, -6, 1.15],
   ];
-  for (const [tx, tz] of treeCoords) {
-    const t = new THREE.Group();
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 2.4, 8), trunkMat);
-    tr.position.y = 1.2; tr.castShadow = true;
-    const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 1), leafMat);
-    cr.position.y = 3.5; cr.castShadow = true;
-    t.add(tr, cr);
-    t.position.set(tx, 0, tz);
-    scene.add(t);
+  for (const [kind, tx, tz, sc] of treeSpecs) {
+    veg.tree(kind, tx, tz, sc);
   }
 }
 
@@ -1670,16 +1679,16 @@ function updateCamera(dt) {
     car.z + rz * (sideOut + 0.55) - fz * 6.5
   );
 
-  // Center rearview mirror (looks straight behind the rear bumper)
+  // Center rearview mirror (clear unobstructed view from behind the rear glass, no roof bar)
   camRearMirror.position.set(
-    car.x - fx * (car.l * 0.25),
-    car.h * 0.95,
-    car.z - fz * (car.l * 0.25)
+    car.x - fx * (car.l * 0.49),
+    car.h * 0.88,
+    car.z - fz * (car.l * 0.49)
   );
   camRearMirror.lookAt(
-    car.x - fx * 9.0,
-    0.65,
-    car.z - fz * 9.0
+    car.x - fx * 12.0,
+    0.58,
+    car.z - fz * 12.0
   );
 }
 

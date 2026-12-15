@@ -428,6 +428,8 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 }
 .mirror-side.left { left: 2.2vw; }
 .mirror-side.right { right: 2.2vw; }
+/* IN CAR: side mirrors drop to the side-window height, where the real wing mirrors sit */
+#mirrors-layer.cabin-view .mirror-side { top: 52vh; }
 .rev-guides {
   position: absolute; inset: 0;
   border-radius: inherit;

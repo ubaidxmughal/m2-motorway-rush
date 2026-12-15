@@ -2194,6 +2194,8 @@ function animate(now) {
     }
     renderer.setRenderTarget(null);
   }
+  // IN CAR the side panels drop to window height, where the real wing mirrors sit
+  mirrorsLayer.classList.toggle('cabin-view', !!glass);
   mirrorLeftEl.style.display = on3d.left ? 'none' : '';
   mirrorRightEl.style.display = on3d.right ? 'none' : '';
   mirrorCenterEl.style.display = on3d.rear ? 'none' : '';

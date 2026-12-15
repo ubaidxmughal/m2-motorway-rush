@@ -5,6 +5,7 @@ import { makeVehicle, paintVehicle, getModel } from './vehicles.js';
 import { rollWheels } from './wheels.js';
 import { loadPeople, createOfficer } from './people.js';
 import { vegetation } from './trees.js';
+import { Sound } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -91,24 +92,14 @@ let cones = [];
 let trackGroup = null;
 let flagMesh = null;
 
-// ---- Audio (synthesized Web Audio) ----
-let actx = null, engOsc = null, engGain = null, revBeepTimer = 0;
+// ---- Audio (Real recorded car engine & road sound from audio.js + UI chimes) ----
+const sound = new Sound();
+let actx = null, revBeepTimer = 0;
 function initAudio() {
+  sound.init();
   if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
-    engOsc = actx.createOscillator();
-    engOsc.type = 'sawtooth';
-    engOsc.frequency.value = 58;
-    const filter = actx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 210;
-    engGain = actx.createGain();
-    engGain.gain.value = 0.04;
-    engOsc.connect(filter);
-    filter.connect(engGain);
-    engGain.connect(actx.destination);
-    engOsc.start();
   } catch {}
 }
 function playTone(freq, dur = 0.14, type = 'sine', vol = 0.12) {
@@ -140,21 +131,21 @@ renderer.toneMappingExposure = 1.08;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xc4d3de);
-scene.fog = new THREE.Fog(0xc4d3de, 65, 195);
+scene.fog = new THREE.Fog(0xc4d3de, 120, 700);
 
 // Real photographic daylight sky & clouds dome (reuses assets/sky/day.jpg from M-2 world)
 {
   const skyTex = new THREE.TextureLoader().load('/assets/sky/day.jpg');
   skyTex.colorSpace = THREE.SRGBColorSpace;
   skyTex.wrapS = THREE.RepeatWrapping;
-  const skyGeo = new THREE.SphereGeometry(185, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.54);
+  const skyGeo = new THREE.SphereGeometry(850, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.54);
   const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false });
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   skyDome.renderOrder = -10;
   scene.add(skyDome);
 }
 
-const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 250);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 900);
 camera.position.set(0, 1.2, 8);
 camera.layers.enable(1);
 camera.layers.enable(2);
@@ -431,6 +422,71 @@ function buildEnvironment() {
   for (const [kind, tx, tz, sc] of treeSpecs) {
     veg.tree(kind, tx, tz, sc);
   }
+
+}
+
+// Real mountains: the M-2 world's DEM grid (assets/road/m2_terrain.bin, the same data terrain.js uses for the Margalla
+// Hills at the Islamabad end). Window km 352-364 (about 1 km of relief per 1 km of road), +-8 km lateral, laid out as a
+// backdrop beyond the test yard. Scale 1:20000 horizontally, 1.6x vertical exaggeration.
+async function buildDemMountains() {
+  const buf = await fetch('/assets/road/m2_terrain.bin').then((r) => {
+    if (!r.ok) throw new Error(`terrain HTTP ${r.status}`);
+    return r.arrayBuffer();
+  });
+  const dv = new DataView(buf);
+  if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'M2TR') throw new Error('bad terrain file');
+  const hl = dv.getUint32(4, true);
+  const H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));
+  const { cols, elevQ, s0Km, stepKm } = H;
+  const off = 8 + hl;
+  const elev = (i, j) => dv.getInt16(off + (i * cols + j) * 2, true) * elevQ;
+
+  const KM0 = 352, KM1 = 364, LAT = 8000;
+  const i0 = Math.round((KM0 - s0Km) / stepKm), i1 = Math.round((KM1 - s0Km) / stepKm);
+  const js = [];
+  for (let j = 0; j < cols; j++) if (Math.abs(H.dM[j]) <= LAT) js.push(j);
+  const NR = i1 - i0 + 1, NC = js.length;
+
+  let base = Infinity;
+  for (let i = i0; i <= i1; i++) for (const j of js) base = Math.min(base, elev(i, j));
+
+  const SXZ = 0.05, VS = 0.16, Z0 = -190, Y0 = -6;
+  const pos = new Float32Array(NR * NC * 3);
+  const col = new Float32Array(NR * NC * 3);
+  const cLow = new THREE.Color(0x4a6a3a); // forested foothill green
+  const cMid = new THREE.Color(0x2c4a2c); // dense Margalla scrub forest
+  const cHigh = new THREE.Color(0x6f7b7e); // grey rock on the crests
+  const tmp = new THREE.Color();
+  for (let r = 0; r < NR; r++) {
+    const i = i0 + r;
+    const z = Z0 - (s0Km + i * stepKm - KM0) * 1000 * SXZ;
+    for (let c = 0; c < NC; c++) {
+      const j = js[c];
+      const e = elev(i, j) - base;
+      const k = (r * NC + c) * 3;
+      pos[k] = H.dM[j] * SXZ;
+      pos[k + 1] = e * VS + Y0;
+      pos[k + 2] = z;
+      const t = Math.min(1, Math.max(0, e / 900));
+      if (t < 0.5) tmp.copy(cLow).lerp(cMid, t * 2);
+      else tmp.copy(cMid).lerp(cHigh, (t - 0.5) * 2);
+      col[k] = tmp.r; col[k + 1] = tmp.g; col[k + 2] = tmp.b;
+    }
+  }
+  const idx = [];
+  for (let r = 0; r < NR - 1; r++) {
+    for (let c = 0; c < NC - 1; c++) {
+      const a = r * NC + c, b = a + 1, d = a + NC, e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });
+  scene.add(new THREE.Mesh(geo, mat));
 }
 
 // ---- L-Shape Track & Cones ----
@@ -1420,12 +1476,11 @@ function stepPhysics(dt) {
     if (reverseSpillLight) reverseSpillLight.intensity = reverseGlowLevel * 1.2;
   }
 
-  // Engine audio
-  if (engOsc && engGain) {
-    const rpm = 58 + Math.abs(car.speed) * 14 + (throttle ? 18 : 0);
-    engOsc.frequency.setTargetAtTime(rpm, actx.currentTime, 0.06);
-    engGain.gain.setTargetAtTime(0.035 + (throttle ? 0.03 : 0), actx.currentTime, 0.08);
-  }
+  // Real recorded car engine & road audio (per selected car model: mehran, alto, cultus, corolla, civic, city)
+  const kmh = Math.abs(car.speed) * 3.6;
+  const rpmNorm = THREE.MathUtils.clamp(0.17 + kmh * 0.015 + (throttle ? 0.18 : 0), 0.15, 0.95);
+  sound.engine(rpmNorm, throttle ? 0.72 : 0, 'car', true, 0, 0, selectedCar);
+  sound.road?.(kmh, (brake || handbrake) && kmh > 4 ? 0.35 : 0, 0, 0);
   if (car.gear === 'R' && running) {
     revBeepTimer -= dt;
     if (revBeepTimer <= 0) {
@@ -1883,6 +1938,7 @@ function animate(now) {
 
 // ---- Boot ----
 buildEnvironment();
+buildDemMountains().catch((err) => console.warn('[ltest] DEM mountains', err));
 buildTrack();
 applyCamMode();
 loadTrackProps();

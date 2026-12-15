@@ -53,7 +53,7 @@ export function loadHd(type) {
 }
 export const hdKey = (type) => (HD_CFG.has(type) && GLB.has(HD_CFG.get(type).key) ? HD_CFG.get(type).key : null);
 
-export async function loadModels(dimsOf, onProgress) {
+export async function loadModels(dimsOf, onProgress, opts = {}) {
   let list;
   try {
     const r = await fetch('/models/models.json', { cache: 'no-cache' });
@@ -65,10 +65,13 @@ export async function loadModels(dimsOf, onProgress) {
   // [cars] high-detail player copies ("hd": true, "of": base key) are loaded on demand (loadHd), not at boot
   for (const [k, v] of Object.entries(list)) if (v && v.hd) HD_CFG.set(v.of || k.replace(/_hd$/, ''), { key: k, cfg: v });
   HD_DIMS = dimsOf;
-  const entries = Object.entries(list).filter(([k, v]) => !k.startsWith('_') && v && !v.hd);
+  const only = Array.isArray(opts) ? new Set(opts) : opts.only ? new Set(opts.only) : null;
+  const wantLod = Array.isArray(opts) ? false : opts.lod !== false;
+  const entries = Object.entries(list).filter(([k, v]) => !k.startsWith('_') && v && !v.hd && (!only || only.has(k)));
   if (!entries.length) return 0;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let done = 0;
+  onProgress?.(0, entries.length);
   await Promise.all(
     entries.map(async ([key, cfg]) => {
       if (typeof cfg === 'string') cfg = { file: cfg };
@@ -80,7 +83,7 @@ export async function loadModels(dimsOf, onProgress) {
         } catch {}
         if (dim?.l && !cfg.asset) {
           // optional far copy (tools/optimize-models.mjs writes <key>_lod.glb): same frame, so it gets the same fit
-          const lo = cfg.lod ? await loader.loadAsync('/models/' + cfg.lod).catch(() => null) : null;
+          const lo = wantLod && cfg.lod ? await loader.loadAsync('/models/' + cfg.lod).catch(() => null) : null;
           GLB.set(key, Object.assign(prepare(gltf.scene, cfg, dim, lo?.scene), { mirror: !!cfg.mirror })); // [rhd] mirror: left-hand-drive model -> RHD
         }
         else ASSETS.set(key, prepareAsset(gltf, cfg, key));

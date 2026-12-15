@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#01411c" />
+  <title>Pakistan Driving License Test · L-Shape Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2212%22 fill=%22%2301411c%22/%3E%3Ctext x=%2232%22 y=%2244%22 font-family=%22Arial%22 font-weight=%22bold%22 font-size=%2232%22 fill=%22%23ffd766%22 text-anchor=%22middle%22%3EL%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/css/ltest.css" />
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Top HUD -->
+  <div id="hud-top">
+    <div class="hud-group">
+      <div class="badge-brand">
+        <div class="badge-crest">L</div>
+        <div>
+          <div class="badge-title">Pakistan Driving Test</div>
+          <div class="badge-sub">DLIMS · Traffic Police L-Shape Track</div>
+        </div>
+      </div>
+      <div class="pill"><small>TIME</small><b id="hud-time">0:00.0</b></div>
+      <div class="pill ok" id="pill-cones"><small>CONES HIT</small><b id="hud-cones">0</b></div>
+      <div class="pill" id="pill-phase"><small>STAGE</small><b id="hud-stage">1 / 2</b></div>
+    </div>
+
+    <div class="hud-group">
+      <button id="btn-mirrors" class="icon-btn active" type="button" title="Toggle Side Mirrors (M)">MIRRORS (M)</button>
+      <button id="btn-cam" class="icon-btn" type="button" title="Switch Camera (C)">CAM (C)</button>
+      <button id="btn-reset" class="icon-btn" type="button" title="Restart Test (R)">RESTART (R)</button>
+      <button id="btn-menu" class="icon-btn" type="button">GARAGE</button>
+      <a href="/" class="icon-btn">M-2 MOTORWAY</a>
+    </div>
+  </div>
+
+  <!-- Live 3D Car Mirrors (WebGL scissor viewports render directly inside these frames) -->
+  <div id="mirrors-layer">
+    <div id="mirror-center" class="mirror-frame mirror-rear">
+      <span class="mirror-tag">REARVIEW</span>
+      <div class="rev-guides"></div>
+    </div>
+    <div id="mirror-left" class="mirror-frame mirror-side left">
+      <span class="mirror-tag">LEFT MIRROR</span>
+    </div>
+    <div id="mirror-right" class="mirror-frame mirror-side right">
+      <span class="mirror-tag">RIGHT MIRROR</span>
+    </div>
+  </div>
+
+  <!-- Live Examiner Instruction Banner -->
+  <div id="phase-banner">
+    <span id="phase-dot"></span>
+    <span id="phase-text">Drive FORWARD through the L-bend and stop inside the END BOX</span>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Bottom HUD -->
+  <div id="hud-bottom">
+    <div id="minimap-wrap">
+      <div id="minimap-label">L-TRACK RADAR</div>
+      <canvas id="minimap" width="160" height="160"></canvas>
+    </div>
+
+    <div id="steer-hud">
+      <svg id="steer-wheel-svg" viewBox="0 0 64 64" fill="none">
+        <circle cx="32" cy="32" r="26" stroke="#d9e7de" stroke-width="6" />
+        <circle cx="32" cy="32" r="7" fill="#ffd766" />
+        <line x1="32" y1="6" x2="32" y2="12" stroke="#ef4444" stroke-width="4" stroke-linecap="round" />
+        <line x1="10" y1="32" x2="25" y2="32" stroke="#d9e7de" stroke-width="5" stroke-linecap="round" />
+        <line x1="39" y1="32" x2="54" y2="32" stroke="#d9e7de" stroke-width="5" stroke-linecap="round" />
+        <line x1="32" y1="39" x2="32" y2="55" stroke="#d9e7de" stroke-width="5" stroke-linecap="round" />
+      </svg>
+      <div class="keys-hint">
+        <span><kbd>W</kbd><kbd>S</kbd> Gas/Brake</span>
+        <span><kbd>A</kbd><kbd>D</kbd> Steer</span>
+        <span><kbd>Q</kbd>/<kbd>E</kbd> Gear D/R</span>
+        <span><kbd>Space</kbd> Handbrake</span>
+        <span><kbd>C</kbd> Cam</span>
+      </div>
+    </div>
+
+    <div id="drive-cluster">
+      <div id="gear-box">
+        <button class="gear-btn active" data-gear="D" type="button" title="Drive">D</button>
+        <button class="gear-btn" data-gear="N" type="button" title="Neutral">N</button>
+        <button class="gear-btn" data-gear="R" type="button" title="Reverse">R</button>
+      </div>
+      <div id="speed-panel">
+        <div id="speed-val">0</div>
+        <div id="speed-unit">KM/H</div>
+        <div id="cam-label">CHASE CAM</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / Garage Overlay -->
+  <div id="start-overlay" class="overlay">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h1>Pakistan L-Shape Driving Test</h1>
+          <div class="sub">Official 3D Traffic Police Practical Exam · <span class="ur">ایل شیپ ڈرائیونگ ٹیسٹ</span></div>
+        </div>
+        <div class="pk-pill">DLIMS · PAKISTAN</div>
+      </div>
+
+      <div class="section-label">Choose Your Test Vehicle (Real 3D Models)</div>
+      <div class="car-grid" id="car-grid">
+        <button class="car-opt active" data-car="mehran" type="button"><b>Suzuki Mehran</b><small>Classic Test Car · Compact</small></button>
+        <button class="car-opt" data-car="alto" type="button"><b>Suzuki Alto</b><small>660cc · Tight Turning</small></button>
+        <button class="car-opt" data-car="cultus" type="button"><b>Suzuki Cultus</b><small>Hatchback · Balanced</small></button>
+        <button class="car-opt" data-car="corolla" type="button"><b>Toyota Corolla</b><small>Sedan · Longer Wheelbase</small></button>
+        <button class="car-opt" data-car="civic" type="button"><b>Honda Civic</b><small>Wide Sedan · Pro Challenge</small></button>
+        <button class="car-opt" data-car="city" type="button"><b>Honda City</b><small>Compact Sedan</small></button>
+      </div>
+
+      <div class="section-label">Car Paint</div>
+      <div class="row-flex" id="color-row">
+        <button class="swatch active" data-color="#f3f5f7" style="background:#f3f5f7" type="button" title="Pearl White"></button>
+        <button class="swatch" data-color="#b8c0c8" style="background:#b8c0c8" type="button" title="Silky Silver"></button>
+        <button class="swatch" data-color="#1e242b" style="background:#1e242b" type="button" title="Attitude Black"></button>
+        <button class="swatch" data-color="#1d4ed8" style="background:#1d4ed8" type="button" title="Metallic Blue"></button>
+        <button class="swatch" data-color="#b91c1c" style="background:#b91c1c" type="button" title="Crimson Red"></button>
+        <button class="swatch" data-color="#0f6b36" style="background:#0f6b36" type="button" title="Pakistan Green"></button>
+      </div>
+
+      <div class="section-label">Test Difficulty</div>
+      <div class="diff-row" id="diff-row">
+        <button class="diff-opt active" data-diff="standard" type="button">
+          <b>Practice lane (4.2m wide)</b>
+          <small>Wider turn · one cone is still a fail</small>
+        </button>
+        <button class="diff-opt" data-diff="official" type="button">
+          <b>Traffic Police lane (3.5m wide)</b>
+          <small>Real exam width · one cone is a fail</small>
+        </button>
+      </div>
+
+      <div class="rules-box">
+        <b>Traffic police rules:</b> 1) In <b>D</b>, drive through the L and stop with the <b>whole car</b> inside the blue <b>END BOX</b>.
+        2) Shift to <b>R</b> (<kbd>E</kbd> or the <b>R</b> button) and reverse back, then stop with the <b>whole car</b> inside the green <b>START BOX</b>.
+        Touching <b>even one cone</b> is a fail.
+      </div>
+
+      <div id="load-note">Loading 3D Pakistani car models...</div>
+
+      <div class="actions">
+        <button id="btn-start" class="btn-primary" type="button" disabled>Loading 3D Models...</button>
+        <a href="/" class="btn-ghost">Back to M-2</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Overlay -->
+  <div id="result-overlay" class="overlay hidden">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h1 id="res-title">License Approved!</h1>
+          <div class="sub" id="res-sub">You cleared the Pakistan L-Shape Practical Driving Test.</div>
+        </div>
+        <div class="pk-pill" id="res-pill">PASSED</div>
+      </div>
+
+      <div class="license-card" id="license-card">
+        <div class="license-top">
+          <b>ISLAMIC REPUBLIC OF PAKISTAN · DRIVING LICENSE EXAM</b>
+          <span class="license-stamp" id="res-stamp">APPROVED</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-item"><small>TOTAL TIME</small><b id="res-time">0:42.3</b></div>
+          <div class="stat-item"><small>CONES HIT</small><b id="res-cones">0</b></div>
+          <div class="stat-item"><small>VEHICLE</small><b id="res-car">Mehran</b></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-retry" class="btn-primary" type="button">Take Test Again</button>
+        <button id="btn-change" class="btn-ghost" type="button">Change Car</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/ltest.js"></script>
+</body>
+</html>

@@ -49,19 +49,25 @@ if (howtoClose) howtoClose.addEventListener('click', () => {
 
 // ---- Car specs ----
 const CAR_META = {
-  mehran:  { name: 'Suzuki Mehran',  wheelbase: 2.34, maxSteer: 0.66, accel: 4.8, maxSpeed: 10.5 },
-  alto:    { name: 'Suzuki Alto',    wheelbase: 2.46, maxSteer: 0.68, accel: 5.0, maxSpeed: 11.0 },
-  cultus:  { name: 'Suzuki Cultus',  wheelbase: 2.43, maxSteer: 0.64, accel: 5.2, maxSpeed: 11.5 },
-  corolla: { name: 'Toyota Corolla', wheelbase: 2.70, maxSteer: 0.60, accel: 5.5, maxSpeed: 12.0 },
-  civic:   { name: 'Honda Civic',    wheelbase: 2.73, maxSteer: 0.58, accel: 5.8, maxSpeed: 12.5 },
-  city:    { name: 'Honda City',     wheelbase: 2.60, maxSteer: 0.61, accel: 5.4, maxSpeed: 12.0 },
+  mehran:      { name: 'Suzuki Mehran',       wheelbase: 2.34, maxSteer: 0.66, accel: 4.8, maxSpeed: 10.5 },
+  alto:        { name: 'Suzuki Alto',         wheelbase: 2.46, maxSteer: 0.68, accel: 5.0, maxSpeed: 11.0 },
+  cultus:      { name: 'Suzuki Cultus',       wheelbase: 2.43, maxSteer: 0.64, accel: 5.2, maxSpeed: 11.5 },
+  bolan:       { name: 'Suzuki Bolan',        wheelbase: 1.84, maxSteer: 0.70, accel: 4.4, maxSpeed: 10.0 },
+  corolla:     { name: 'Toyota Corolla',      wheelbase: 2.70, maxSteer: 0.60, accel: 5.5, maxSpeed: 12.0 },
+  civic:       { name: 'Honda Civic',         wheelbase: 2.73, maxSteer: 0.58, accel: 5.8, maxSpeed: 12.5 },
+  city:        { name: 'Honda City',          wheelbase: 2.60, maxSteer: 0.61, accel: 5.4, maxSpeed: 12.0 },
+  hiace:       { name: 'Toyota Hiace',        wheelbase: 2.57, maxSteer: 0.62, accel: 4.8, maxSpeed: 11.0 },
+  hilux:       { name: 'Toyota Hilux',        wheelbase: 3.09, maxSteer: 0.54, accel: 5.2, maxSpeed: 11.5 },
+  fortuner:    { name: 'Toyota Fortuner',     wheelbase: 2.75, maxSteer: 0.57, accel: 5.4, maxSpeed: 11.5 },
+  landcruiser: { name: 'Toyota Land Cruiser', wheelbase: 2.85, maxSteer: 0.56, accel: 5.6, maxSpeed: 12.0 },
+  police:      { name: 'Police Car',          wheelbase: 2.73, maxSteer: 0.58, accel: 5.8, maxSpeed: 12.5 },
 };
 
 const DIFFS = {
   standard: { width: 4.2, coneStep: 1.85, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
   official: { width: 3.5, coneStep: 1.65, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
-  // Real yard: packed cone line, no pausing, box only just longer than the car. No speed limit.
-  real: { width: 3.05, coneStep: 1.15, time: 90, hesitate: 4, speed: 0, boxPad: 0.32, label: 'Real exam' },
+  // Real yard: packed cone line, no pausing, box only a little longer than the car. No speed limit.
+  real: { width: 3.05, coneStep: 1.15, time: 90, hesitate: 6, speed: 0, boxPad: 0.55, label: 'Real exam' },
 };
 const diffNow = () => DIFFS[selectedDiff] || DIFFS.standard;
 
@@ -164,6 +170,15 @@ const camLeftMirror = new THREE.PerspectiveCamera(30, 210 / 132, 0.05, 160);
 const camRightMirror = new THREE.PerspectiveCamera(30, 210 / 132, 0.05, 160);
 const camRearMirror = new THREE.PerspectiveCamera(50, 268 / 82, 0.12, 180);
 for (const c of [camLeftMirror, camRightMirror, camRearMirror]) c.layers.enable(2);
+
+// IN CAR view: the same three feeds are drawn onto the real 3D mirror glass instead of the HUD frames.
+// Half-float keeps the bright sky from clipping before the main pass tone-maps it.
+const mirrorTargets = {
+  left: new THREE.WebGLRenderTarget(512, 320, { type: THREE.HalfFloatType, samples: 4 }),
+  right: new THREE.WebGLRenderTarget(512, 320, { type: THREE.HalfFloatType, samples: 4 }),
+  rear: new THREE.WebGLRenderTarget(1024, 288, { type: THREE.HalfFloatType, samples: 4 }),
+};
+const mirrorGlassMat = (rt) => new THREE.MeshBasicMaterial({ map: rt.texture, fog: false, side: THREE.DoubleSide });
 
 // Sun & sky lighting
 const hemi = new THREE.HemisphereLight(0xdff2ff, 0x3b4d38, 0.85);
@@ -1136,38 +1151,106 @@ function buildHoodMesh(g, W, L, cowlY, cowlZ, mat) {
   g.add(hood);
 }
 
-// Minimal, sleek, realistic 3D car interior: low-profile charcoal dashboard + recessed binnacle gauges
-// + 3-spoke leather steering wheel + slim outer A-pillars + subtle painted hood slope (zero 3D rearview mirror)
+// Live mirror glass of the current cabin: { left, right, rear } meshes plus each feed's aspect ratio
+let cabinMirrors = null;
+
+// Wing mirror outside the door (side: -1 left, +1 right). Returns the live glass mesh.
+function buildWingMirror(g, side, sx, shellMat, rt) {
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.7, metalness: 0.1 });
+  const doorX = 0.79 * sx;
+
+  const arm = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.035, 0.075, 2, 0.012), blackMat);
+  arm.position.set(side * (doorX + 0.03), 1.0, -0.8);
+  g.add(arm);
+
+  const head = new THREE.Group();
+  head.position.set(side * (doorX + 0.155), 1.07, -0.78);
+  // Toe the glass in toward the driver's seat on the right
+  head.rotation.y = side > 0 ? -0.3 : 0.5;
+
+  const shell = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.155, 0.1, 3, 0.04), shellMat);
+  shell.position.z = -0.045;
+  const bezel = new THREE.Mesh(new RoundedBoxGeometry(0.236, 0.141, 0.02, 2, 0.008), blackMat);
+  bezel.position.z = -0.004;
+
+  const glassGeo = new THREE.PlaneGeometry(0.215, 0.122);
+  const uv = glassGeo.attributes.uv;
+  // A mirror shows the feed left-right reversed
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  const glass = new THREE.Mesh(glassGeo, mirrorGlassMat(rt));
+  glass.position.z = 0.0075;
+
+  head.add(shell, bezel, glass);
+  g.add(head);
+  return glass;
+}
+
+// Map a live feed onto the model's own mirror glass: flat UVs across the glass face, as the driver sees it.
+// `space` is the cabin group (+X right, +Y up, -Z forward). Returns the glass width / height.
+function fitMirrorGlass(mesh, space, eye, rt) {
+  space.updateWorldMatrix(true, true);
+  const toSpace = new THREE.Matrix4().copy(space.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const geo = mesh.geometry;
+  const pos = geo.attributes.position;
+  const pts = [];
+  for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toSpace));
+
+  // Glass normal = the largest triangle's normal, turned to face the driver
+  const idx = geo.index;
+  const triCount = Math.floor((idx ? idx.count : pos.count) / 3);
+  const normal = new THREE.Vector3(0, 0, 1);
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), c = new THREE.Vector3();
+  let best = 0;
+  for (let t = 0; t < triCount; t++) {
+    const a = pts[idx ? idx.getX(t * 3) : t * 3];
+    const b = pts[idx ? idx.getX(t * 3 + 1) : t * 3 + 1];
+    const d = pts[idx ? idx.getX(t * 3 + 2) : t * 3 + 2];
+    c.crossVectors(e1.subVectors(b, a), e2.subVectors(d, a));
+    const area = c.lengthSq();
+    if (area > best) { best = area; normal.copy(c).normalize(); }
+  }
+  const center = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3());
+  if (normal.dot(e1.subVectors(eye, center)) < 0) normal.negate();
+
+  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), normal).normalize();
+  const up = new THREE.Vector3().crossVectors(normal, right);
+  let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity;
+  for (const p of pts) {
+    const r = p.dot(right), u = p.dot(up);
+    r0 = Math.min(r0, r); r1 = Math.max(r1, r);
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+  }
+  const w = Math.max(r1 - r0, 1e-4), h = Math.max(u1 - u0, 1e-4);
+  const uvs = new Float32Array(pos.count * 2);
+  pts.forEach((p, i) => {
+    uvs[i * 2] = 1 - (p.dot(right) - r0) / w; // reversed left-right, like a real mirror
+    uvs[i * 2 + 1] = (p.dot(up) - u0) / h;
+  });
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  mesh.material = mirrorGlassMat(rt);
+  mesh.visible = true;
+  return w / h;
+}
+
+// Right-Hand Drive (RHD) 3D Toyota Corolla E180 interior loaded from /models/interior/rhd_interior.glb
+let cabinLoadSeq = 0;
+
 function buildCabin(v) {
   if (dashCluster) { dashCluster.dispose(); dashCluster = null; }
   if (hoodMat) { hoodMat.dispose(); hoodMat = null; }
   steerSpin = null;
 
-  const W = v.w, L = v.l, H = v.h;
-  const eyeX = Math.min(0.36, W * 0.23);
-  const eyeY = THREE.MathUtils.clamp(H * 0.78, 1.06, 1.24);
-  const eyeZ = L * 0.02;
+  const W = v.w, L = v.l;
+  const sx = THREE.MathUtils.clamp(W / 1.77, 0.86, 1.12);
+  // Corolla E180 steering wheel after RHD mirror (scale.z = -1) sits at (+0.359*sx, 0.843, -0.535)
+  const eyeX = 0.359 * sx;
+  const eyeY = 1.12;
+  const eyeZ = -0.02;
   cabinEye = { x: eyeX, y: eyeY, z: eyeZ };
 
   const g = new THREE.Group();
 
-  // Materials: matte charcoal soft-touch dash, subtle stitched lip, satin silver trim, dark leather wheel
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.78, metalness: 0.06 });
-  const dashLowerMat = new THREE.MeshStandardMaterial({ color: 0x121418, roughness: 0.85, metalness: 0.05 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x6f7782, roughness: 0.34, metalness: 0.72 });
-  const stitchMat = new THREE.MeshStandardMaterial({ color: 0x454c56, roughness: 0.6, metalness: 0.15 });
-  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.88, metalness: 0.03 });
-  const leatherMat = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.52, metalness: 0.08 });
-  const spokeMat = new THREE.MeshStandardMaterial({ color: 0x8a929e, roughness: 0.28, metalness: 0.78 });
-  const ventMat = new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.65, metalness: 0.12 });
-
-  const dashW = W * 0.96;
-  const dashTopY = eyeY - 0.278;
-  const dashFrontZ = eyeZ - 0.88;
-  const dashNearZ = eyeZ - 0.58;
-  const dashDepth = dashNearZ - dashFrontZ;
-
-  // 1. Subtle body-colored hood/bonnet slope just barely visible at the bottom of the windshield
+  // Subtle body-colored hood/bonnet slope visible through the bottom of the windshield
   hoodMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(selectedColor),
     roughness: 0.32,
@@ -1177,177 +1260,124 @@ function buildCabin(v) {
     emissive: new THREE.Color(selectedColor),
     emissiveIntensity: 0.12,
   });
-  buildHoodMesh(g, W, L, dashTopY - 0.02, dashFrontZ - 0.02, hoodMat);
+  buildHoodMesh(g, W, L, 0.86, -0.96, hoodMat);
 
-  // 2. Low-profile curved matte-charcoal dashboard top pad
-  const dashTop = new THREE.Mesh(
-    new RoundedBoxGeometry(dashW, 0.056, dashDepth + 0.04, 4, 0.022),
-    dashMat
-  );
-  dashTop.position.set(0, dashTopY - 0.028, (dashFrontZ + dashNearZ) * 0.5);
-  dashTop.rotation.x = 0.05;
-  g.add(dashTop);
-
-  // Subtle stitched lip accent running along the driver-facing brow of the dash
-  const stitchStrip = new THREE.Mesh(
-    new RoundedBoxGeometry(dashW * 0.96, 0.005, 0.008, 2, 0.002),
-    stitchMat
-  );
-  stitchStrip.position.set(0, dashTopY - 0.012, dashNearZ + 0.018);
-  g.add(stitchStrip);
-
-  // Slim satin-silver horizontal accent bar across the dash face
-  const trimBar = new THREE.Mesh(
-    new RoundedBoxGeometry(dashW * 0.92, 0.008, 0.012, 2, 0.003),
-    trimMat
-  );
-  trimBar.position.set(0, dashTopY - 0.072, dashNearZ + 0.016);
-  g.add(trimBar);
-
-  // Lower recessed dashboard body (dark matte, keeps bottom clean with no gaps)
-  const dashLower = new THREE.Mesh(
-    new RoundedBoxGeometry(dashW * 0.96, 0.26, 0.24, 3, 0.018),
-    dashLowerMat
-  );
-  dashLower.position.set(0, dashTopY - 0.165, dashNearZ - 0.095);
-  g.add(dashLower);
-
-  // Minimalist slim horizontal AC vent slats (left & center-left, keeping dash super clean)
-  for (const vx of [-dashW * 0.36, -0.08]) {
-    const ventHousing = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.026, 0.016, 2, 0.005), ventMat);
-    ventHousing.position.set(vx, dashTopY - 0.052, dashNearZ + 0.012);
-    g.add(ventHousing);
-    const ventSlat = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.0035, 0.018), trimMat);
-    ventSlat.position.set(vx, dashTopY - 0.052, dashNearZ + 0.015);
-    g.add(ventSlat);
-  }
-
-  // 3. Sleek Instrument Binnacle & Recessed Gauge Cluster directly behind the steering wheel
-  const clusterZ = eyeZ - 0.585;
-  const clusterY = eyeY - 0.218;
-  const binnacle = new THREE.Group();
-  binnacle.position.set(eyeX, clusterY, clusterZ);
-
-  // Curved arched binnacle hood (low-profile visor shading the gauges)
-  const hoodGeo = new THREE.CylinderGeometry(0.152, 0.16, 0.105, 28, 1, true, -Math.PI * 0.46, Math.PI * 0.92);
-  hoodGeo.rotateX(Math.PI / 2);
-  hoodGeo.scale(1.0, 0.42, 1.0);
-  const binnacleHood = new THREE.Mesh(hoodGeo, dashMat);
-  binnacleHood.position.set(0, 0.024, 0.01);
-  binnacle.add(binnacleHood);
-
-  // Dark recessed backing box behind the gauge screen (meets dash top cleanly)
-  const binnacleBack = new THREE.Mesh(
-    new RoundedBoxGeometry(0.275, 0.112, 0.06, 2, 0.012),
-    dashLowerMat
-  );
-  binnacleBack.position.set(0, -0.006, -0.026);
-  binnacle.add(binnacleBack);
-
-  // Live backlit gauge cluster plane (0.245 x 0.092, matches 1024x384 aspect cleanly)
-  dashCluster = new DashCluster();
-  const gaugeScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.245, 0.092), dashCluster.mat);
-  gaugeScreen.position.set(0, 0.0, 0.006);
-  gaugeScreen.rotation.x = -0.14;
-  binnacle.add(gaugeScreen);
-
-  g.add(binnacle);
-
-  // 4. Clean 3-Spoke Leather Steering Wheel & Column
-  const wheelY = eyeY - 0.265;
-  const wheelZ = eyeZ - 0.44;
-  const wheelTilt = 0.32;
-  const wheelR = 0.152;
-
-  const colGroup = new THREE.Group();
-  colGroup.position.set(eyeX, wheelY, wheelZ);
-  colGroup.rotation.x = -wheelTilt;
-
-  // Steering column shroud extending cleanly back into the dash
-  const colShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.052, 0.19, 20), dashLowerMat);
-  colShroud.rotation.x = Math.PI / 2;
-  colShroud.position.set(0, -0.004, -0.105);
-  colGroup.add(colShroud);
-
-  // Subtle turn-signal & wiper stalks behind the wheel
+  // Interior A-pillars, roof header & side roof rails (the Corolla GLB omits the outer body shell pillars/roof)
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.86, metalness: 0.04 });
+  const headlinerMat = new THREE.MeshStandardMaterial({ color: 0xc8cbd0, roughness: 0.92, metalness: 0.02 });
+  const aBotX = 0.72 * sx, aTopX = 0.62 * sx;
+  const aBotY = 0.82, aTopY = 1.44;
+  const aBotZ = -0.94, aTopZ = -0.30;
   for (const s of [-1, 1]) {
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0065, 0.095, 10), dashLowerMat);
-    stalk.rotation.z = s * (Math.PI / 2 - 0.18);
-    stalk.position.set(s * 0.075, 0.012, -0.055);
-    colGroup.add(stalk);
-  }
-
-  // Rotating steering wheel assembly
-  const wheelGroup = new THREE.Group();
-
-  // Smooth dark leather rim
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(wheelR, 0.0165, 18, 48), leatherMat);
-  wheelGroup.add(rim);
-
-  // Subtle 12-o'clock top-center marker band
-  const topMarker = new THREE.Mesh(new THREE.TorusGeometry(wheelR, 0.0172, 12, 12, 0.1), trimMat);
-  topMarker.rotation.z = Math.PI / 2 - 0.05;
-  wheelGroup.add(topMarker);
-
-  // 3 slim satin-silver/gunmetal spokes (9 o'clock, 3 o'clock, 6 o'clock)
-  for (const s of [-1, 1]) {
-    const sideSpoke = new THREE.Mesh(new RoundedBoxGeometry(wheelR * 0.72, 0.021, 0.014, 2, 0.004), spokeMat);
-    sideSpoke.position.set(s * wheelR * 0.52, -0.008, -0.004);
-    sideSpoke.rotation.z = s * 0.08;
-    wheelGroup.add(sideSpoke);
-  }
-  const bottomSpoke = new THREE.Mesh(new RoundedBoxGeometry(0.026, wheelR * 0.68, 0.014, 2, 0.004), spokeMat);
-  bottomSpoke.position.set(0, -wheelR * 0.54, -0.004);
-  wheelGroup.add(bottomSpoke);
-
-  // Sculpted compact center horn pad + subtle satin chrome ring
-  const hornPad = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.028, 28), leatherMat);
-  hornPad.rotation.x = Math.PI / 2;
-  hornPad.position.set(0, -0.004, 0.004);
-  wheelGroup.add(hornPad);
-
-  const hornRing = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.0028, 10, 32), spokeMat);
-  hornRing.position.set(0, -0.004, 0.0185);
-  wheelGroup.add(hornRing);
-
-  colGroup.add(wheelGroup);
-  g.add(colGroup);
-  steerSpin = wheelGroup;
-
-  // 5. Slim outer A-pillars pushed cleanly to the far left & right edges (unobstructed windshield!)
-  const pillarBotY = dashTopY - 0.02;
-  const pillarTopY = eyeY + 0.36;
-  const pillarBotZ = dashFrontZ + 0.02;
-  const pillarTopZ = eyeZ - 0.34;
-  for (const s of [-1, 1]) {
-    const p0 = new THREE.Vector3(s * (W * 0.49), pillarBotY, pillarBotZ);
-    const p1 = new THREE.Vector3(s * (W * 0.45), pillarTopY, pillarTopZ);
+    const p0 = new THREE.Vector3(s * aBotX, aBotY, aBotZ);
+    const p1 = new THREE.Vector3(s * aTopX, aTopY, aTopZ);
     const dir = new THREE.Vector3().subVectors(p1, p0);
     const len = dir.length();
-    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.036, len, 0.042, 2, 0.01), pillarMat);
-    pillar.position.copy(p0).addScaledVector(dir, 0.5);
-    pillar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    g.add(pillar);
-  }
+    const aPillar = new THREE.Mesh(new RoundedBoxGeometry(0.055, len + 0.04, 0.065, 2, 0.014), pillarMat);
+    aPillar.position.copy(p0).addScaledVector(dir, 0.5);
+    aPillar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    g.add(aPillar);
 
-  // Subtle top roof header bar (keeps top edge framed cleanly; NO 3D rearview mirror mesh!)
-  const headerBar = new THREE.Mesh(
-    new RoundedBoxGeometry(W * 0.88, 0.042, 0.075, 2, 0.012),
-    pillarMat
-  );
-  headerBar.position.set(0, pillarTopY + 0.015, pillarTopZ + 0.015);
+    // Side roof rail running back from top of A-pillar
+    const roofRail = new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.055, 1.35, 2, 0.014), headlinerMat);
+    roofRail.position.set(s * aTopX, aTopY + 0.01, aTopZ + 0.66);
+    g.add(roofRail);
+
+    // B-pillar behind the front door
+    const bPillar = new THREE.Mesh(new RoundedBoxGeometry(0.065, 0.72, 0.09, 2, 0.014), pillarMat);
+    bPillar.position.set(s * (aTopX + 0.05), 1.08, 0.36);
+    g.add(bPillar);
+  }
+  // Wing mirrors outside both doors, with the live side-mirror feeds on their glass
+  cabinMirrors = {
+    left: buildWingMirror(g, -1, sx, hoodMat, mirrorTargets.left),
+    right: buildWingMirror(g, 1, sx, hoodMat, mirrorTargets.right),
+    rear: null,
+    sideAspect: 0.215 / 0.122,
+    rearAspect: 3.4,
+  };
+  const mirrors = cabinMirrors;
+
+  // Windshield top header bar & headliner roof panel
+  const headerBar = new THREE.Mesh(new RoundedBoxGeometry(aTopX * 2.04, 0.055, 0.11, 2, 0.016), headlinerMat);
+  headerBar.position.set(0, aTopY + 0.015, aTopZ + 0.03);
   g.add(headerBar);
 
-  // Subtle cabin fill light so the matte charcoal dash & leather wheel look crisp and dimensional
-  const cabinFill = new THREE.PointLight(0xe6f0ff, 0.85, 2.2, 1.4);
-  cabinFill.position.set(eyeX * 0.4, eyeY + 0.16, eyeZ - 0.25);
+  const roofPanel = new THREE.Mesh(new THREE.BoxGeometry(aTopX * 2.0, 0.025, 1.35), headlinerMat);
+  roofPanel.position.set(0, aTopY + 0.04, aTopZ + 0.68);
+  g.add(roofPanel);
+
+  // Subtle cabin fill lights so the 3D Corolla dashboard & steering wheel look crisp and dimensional
+  const cabinFill = new THREE.PointLight(0xeef4ff, 1.25, 2.8, 1.3);
+  cabinFill.position.set(eyeX * 0.4, eyeY + 0.22, eyeZ - 0.28);
   g.add(cabinFill);
+
+  const dashFill = new THREE.PointLight(0xfff6e8, 0.55, 1.8, 1.4);
+  dashFill.position.set(eyeX, eyeY - 0.12, eyeZ - 0.22);
+  g.add(dashFill);
 
   g.position.y = -v.h / 2;
   setLayer(g, 1);
   v.pivot.add(g);
   cabin = g;
   cabin.visible = CAM_MODES[camIdx].id === 'cabin';
+
+  const seq = ++cabinLoadSeq;
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  loader.load('/models/interior/rhd_interior.glb', (gltf) => {
+    if (seq !== cabinLoadSeq || cabin !== g) return;
+    const root = gltf.scene;
+    // Native model faces +Z with LHD steering at +X; mirroring Z (scale.z = -1) flips forward to -Z
+    // while keeping steering wheel & gauges on the RIGHT (+X) for Pakistani RHD.
+    root.scale.set(sx, 1, -1);
+
+    let wheelNode = null;
+    let rearGlass = null;
+    root.traverse((child) => {
+      const n = (child.name || '').toLowerCase();
+      // The model's own rearview mirror glass: it gets the live rearview feed below
+      if (n.includes('miror') || n.includes('mirror')) {
+        if (child.isMesh && !rearGlass) rearGlass = child;
+        else child.visible = false;
+        return;
+      }
+      if (n === 'corolla_e180_steering_wheel') {
+        wheelNode = child;
+      }
+      if (child.isMesh) {
+        child.castShadow = false;
+        child.receiveShadow = false;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          if (!m) continue;
+          // DoubleSide prevents inside-out faces from the negative Z mirror scale
+          m.side = THREE.DoubleSide;
+          m.needsUpdate = true;
+        }
+      }
+    });
+
+    // Wrap steering wheel children in a local pivot so car.steer rotates it cleanly around its column axis
+    if (wheelNode) {
+      const wheelPivot = new THREE.Group();
+      while (wheelNode.children.length) {
+        wheelPivot.add(wheelNode.children[0]);
+      }
+      wheelNode.add(wheelPivot);
+      steerSpin = wheelPivot;
+    }
+
+    setLayer(root, 1);
+    g.add(root);
+
+    // Live rearview on the Corolla's own mirror glass, so the picture sits exactly inside its housing
+    if (rearGlass) {
+      mirrors.rearAspect = fitMirrorGlass(rearGlass, g, new THREE.Vector3(eyeX, eyeY, eyeZ), mirrorTargets.rear);
+      mirrors.rear = rearGlass;
+    }
+  }, undefined, (err) => {
+    console.warn('Failed to load RHD interior GLB:', err);
+  });
 }
 
 function paintCabin() {
@@ -1494,6 +1524,7 @@ function resetTest() {
   moved = false;
   timeWarned = false;
   speedWarned = false;
+  nudgeCooldown = 0;
   resultTimer = 0;
   running = true;
   resultOverlay.classList.add('hidden');
@@ -1762,18 +1793,29 @@ function stepPhysics(dt) {
   }
 
   // Stage boxes: the whole car (all four corners) must be stopped inside the paint.
+  // Any gear counts once you are stopped — parking and shifting to N is a normal stop.
   const box = zones();
-  const stopped = Math.abs(car.speed) < 0.2;
+  const stopped = Math.abs(car.speed) < 0.25;
 
   if (stage === 1) {
-    const inEnd = carInside(box.endX1, box.endZ1, box.endX2, box.endZ2);
-    if (inEnd && stopped && car.gear === 'D') reachEndBox();
+    if (stopped && nudgeIfPartial(box.endX1, box.endZ1, box.endX2, box.endZ2, 'END')) reachEndBox();
   } else if (stage === 2) {
-    const inStart = carInside(box.startX1, box.startZ1, box.startX2, box.startZ2);
-    if (inStart && stopped && car.gear === 'R') {
+    if (stopped && nudgeIfPartial(box.startX1, box.startZ1, box.startX2, box.startZ2, 'START')) {
       finishTest(true, `Passed. Forward stop and reverse stop completed in ${hudTime.textContent}. No cones touched.`);
     }
   }
+}
+
+// True when the whole car is inside. If only the centre is, tell the player instead of silently doing nothing.
+let nudgeCooldown = 0;
+function nudgeIfPartial(x1, z1, x2, z2, label) {
+  if (carInside(x1, z1, x2, z2)) return true;
+  const cIn = car.x > Math.min(x1, x2) && car.x < Math.max(x1, x2) && car.z > Math.min(z1, z2) && car.z < Math.max(z1, z2);
+  if (cIn && elapsed > nudgeCooldown) {
+    nudgeCooldown = elapsed + 2.5;
+    showToast(`Almost — the WHOLE car must be inside the ${label} box`);
+  }
+  return false;
 }
 
 // Every wheel must stay inside the yellow L lines
@@ -1857,7 +1899,7 @@ function updateCamera(dt) {
   // Animate steering wheel and live instrument cluster gauges in cabin view
   const targetWheelAng = car.steer * 1.9;
   wheelAngle += (targetWheelAng - wheelAngle) * Math.min(1, dt * 14);
-  if (steerSpin) steerSpin.rotation.z = wheelAngle;
+  if (steerSpin) steerSpin.rotation.z = -wheelAngle;
 
   if (mode === 'cabin' && cabin) {
     const kmh = Math.abs(car.speed) * 3.6;
@@ -1928,6 +1970,27 @@ function renderMirrorViewport(cam, el) {
   renderer.setScissor(x, y, rw, rh);
   renderer.setScissorTest(true);
   renderer.render(scene, cam);
+}
+
+function renderMirrorTarget(cam, rt, aspect) {
+  cam.aspect = aspect;
+  cam.updateProjectionMatrix();
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, cam);
+}
+
+const MIRROR_CAMS = { left: camLeftMirror, right: camRightMirror, rear: camRearMirror };
+
+// How far the centre of a mirror glass sits from the middle of the main camera's picture:
+// 0 = dead centre, 1 = on the screen edge, more = off screen (Infinity when behind the camera).
+const _glassNdc = new THREE.Vector3();
+function glassEdgeDistance(mesh) {
+  mesh.updateWorldMatrix(true, false);
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  mesh.geometry.boundingBox.getCenter(_glassNdc).applyMatrix4(mesh.matrixWorld);
+  if (_glassNdc.clone().applyMatrix4(camera.matrixWorldInverse).z > 0) return Infinity;
+  _glassNdc.project(camera);
+  return Math.max(Math.abs(_glassNdc.x), Math.abs(_glassNdc.y));
 }
 
 // ---- Minimap ----
@@ -2036,7 +2099,7 @@ function syncRules() {
   if (!ol) return;
   const time = d.time >= 120 ? '2 minutes' : `${d.time} seconds`;
   const hard = selectedDiff === 'real'
-    ? `A stop longer than <b>${d.hesitate} seconds</b> fails. Cones are packed tight and the stop box only just fits the car.`
+    ? `A stop longer than <b>${d.hesitate} seconds</b> fails. Cones are packed tight and the stop boxes are small.`
     : `A stop longer than <b>${d.hesitate} seconds</b> fails.`;
   ol.innerHTML = `
     <li>In <b>D</b>, drive the L forward. Stop with the <b>whole car</b> inside the blue <b>END BOX</b>.</li>
@@ -2101,21 +2164,44 @@ function animate(now) {
   }
   drawMinimap();
 
-  // Main viewport
-  renderer.setScissorTest(false);
-  renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
-  renderer.render(scene, camera);
-
   // Live 3D Side & Rearview Mirrors (visible in all driving cameras when enabled)
   const showMirrors = mirrorsOn
     && startOverlay.classList.contains('hidden')
     && resultOverlay.classList.contains('hidden')
     && !document.body.classList.contains('cine-on');
   mirrorsLayer.classList.toggle('hidden', !showMirrors);
+
+  // IN CAR: feeds go onto the real mirror glass. A HUD frame stays only for a mirror that has no glass in view
+  // (the far-side wing mirror sits outside the windshield view on normal screens).
+  const glass = CAM_MODES[camIdx].id === 'cabin' ? cabinMirrors : null;
+  const on3d = { left: false, right: false, rear: false };
+  if (glass) {
+    camera.updateMatrixWorld();
+    for (const k of ['left', 'right', 'rear']) {
+      const mesh = glass[k];
+      if (!mesh) continue;
+      mesh.material.color.setScalar(showMirrors ? 1 : 0.03);
+      // Glass well inside the picture replaces its HUD frame; glass only peeking in at the edge still gets a live feed
+      const edge = showMirrors ? glassEdgeDistance(mesh) : Infinity;
+      on3d[k] = edge < 0.9;
+      if (edge < 1.2) renderMirrorTarget(MIRROR_CAMS[k], mirrorTargets[k], k === 'rear' ? glass.rearAspect : glass.sideAspect);
+    }
+    renderer.setRenderTarget(null);
+  }
+  mirrorsLayer.classList.toggle('cabin-view', !!glass);
+  mirrorLeftEl.style.display = on3d.left ? 'none' : '';
+  mirrorRightEl.style.display = on3d.right ? 'none' : '';
+  mirrorCenterEl.style.display = on3d.rear ? 'none' : '';
+
+  // Main viewport
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  renderer.render(scene, camera);
+
   if (showMirrors) {
-    renderMirrorViewport(camLeftMirror, mirrorLeftEl);
-    renderMirrorViewport(camRightMirror, mirrorRightEl);
-    renderMirrorViewport(camRearMirror, mirrorCenterEl);
+    if (!on3d.left) renderMirrorViewport(camLeftMirror, mirrorLeftEl);
+    if (!on3d.right) renderMirrorViewport(camRightMirror, mirrorRightEl);
+    if (!on3d.rear) renderMirrorViewport(camRearMirror, mirrorCenterEl);
     renderer.setScissorTest(false);
   }
 }

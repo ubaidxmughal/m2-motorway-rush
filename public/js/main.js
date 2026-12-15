@@ -1,6 +1,7 @@
 // M2 Motorway Rush — game orchestration: modes, race loop, collisions, scoring, camera, HUD, network.
 import * as THREE from 'three';
-import { LANE_X, PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, clamp, kmToZ, zToKm, curveAt, roadBend, limitFor } from './config.js';
+import { film, shot, ease, setAvoid } from './cine.js'; // [cine]
+import { LANE_X, SHOULDER_X, PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, clamp, kmToZ, zToKm, curveAt, roadBend, limitFor } from './config.js';
 import { loadRoadProfile } from '../assets/road/roadProfile.js'; // [road]
 import { ROAD_BEND } from './road.js'; // [road]
 import { curveU, PU, setRoadElevation, updateElevCam, elevSlope } from './bend.js'; // [elev]
@@ -528,8 +529,9 @@ function frame(now) {
   const rdt = Math.min(0.05, Math.max(0.0005, (now - lastT) / 1000));
   lastT = now;
   perf(rdt);
-  const scale = S.slowmo > 0 ? 0.28 : 1;
+  const scale = S.slowmo > 0 ? S.slowK ?? 0.28 : 1;
   if (S.slowmo > 0) S.slowmo -= rdt;
+  else S.slowK = 0.28;
   const dt = rdt * scale;
   if (S.race) updateRace(dt, rdt, scale);
   else updateAttract(dt);
@@ -618,6 +620,8 @@ function updateRace(dt, rdt, scale) {
         FINISH_INPUT.steer = clamp((-15.2 - p.x) * 0.25, -1, 1) * (p.speed > 3 ? 1 : 0);
       }
       if (police.holdInput) inp = police.holdInput; // [police] busted: the car is held
+      if (S.cineHold) inp = { throttle: 0, brake: p.speed > 4 ? 0.55 : 1, steer: clamp((SHOULDER_X + 1.3 - p.x) * 0.3, -1, 1) * (p.speed > 1.5 ? 1 : 0), nitro: false, horn: false, hold: true }; // [cine] you pull over for the dog
+      if (S.cineShield > 0) S.cineShield -= rdt;
       inp = fuel.filter(inp); // [rest] no fuel = no throttle
       if (S.restHold) inp = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false, hold: true }; // [rest] stopped at the pump (hold: no reverse)
       p.update(dt, inp, cx);
@@ -639,7 +643,8 @@ function updateRace(dt, rdt, scale) {
   pickSpectate();
   const focusZ = S.spec ? S.spec.z : p ? (p.crashed ? p.crashPos.z : p.z) : S.startZ;
   traffic.update(nowS - S.epoch - S.trafficLag, camera.position.z, p ? (p.crashed ? p.crashPos.z : p.z) : focusZ);
-  updateDogCine(dt, rdt); // [dogcine] after traffic: the struck dog is ours until it runs off
+  updateDogCine(dt, rdt); // [cine] after traffic: the struck dog is ours until it runs off
+  updateCrashCine(rdt); // [cine]
 
   const rr = rest.update(dt, p && raceT >= 0 ? p : null, camera); // [rest]
   S.restHold = !!(rr && rr.hold);
@@ -722,7 +727,7 @@ function obb(ax, az, ay, ahw, ahl, bx, bz, by, bhw, bhl) {
 }
 
 function collide(p) {
-  if (p.ghost > 0) return;
+  if (p.ghost > 0 || S.cineShield > 0) return; // [cine] no hits while a cutscene holds the car
   for (const o of traffic.near) {
     if (Math.abs(o.z - p.z) > p.hl + o.hl + 1 || Math.abs(o.x - p.x) > p.hw + o.hw + 1) continue;
     const hit = obb(p.x, p.z, p.yaw, p.hw, p.hl, o.x, o.z, o.yaw || 0, o.hw, o.hl);
@@ -759,54 +764,119 @@ function hitDog(p, o, impact) {
   }
 }
 
-// [dogcine] hitting a stray dog: slow motion, letterbox, the dog is knocked tumbling through the air, lands, shakes it
-// off and limps away to the verge (never hurt badly: a yelp, not gore). Two shots: low on the shoulder ahead as it
-// flies, then over its shoulder as it gets up and runs. The dog's sim position takes over again afterwards.
+// [cine] Film-style cutscenes for crashes and the stray dog (same look as the police pull-over: letterbox, handheld
+// shots, slow motion, subtitles, fades). Directors below; overlay + camera helper in cine.js.
+const RNDL = (a) => a[Math.floor(Math.random() * a.length)];
+// keep cutscene cameras over our carriageway's tarmac (shoulder edge to the median), never inside the hedges
+// (either carriageway: the oncoming one mirrors ours across the median)
+const onRoad = (x) => x; // [cine] the avoid() below does the clamping, with the subject's side known
+const camSide = (x) => { const mid = (x < 0 ? -1 : 1) * (-(SHOULDER_X + LANE_X[2]) / 2); return x < mid ? 1 : -1; }; // towards the middle of its carriageway
+let cineSide = -1; // carriageway of the action: -1 ours (x < 0), +1 the oncoming one
+setAvoid((x, y, z) => {
+  const lo = SHOULDER_X + 0.4, hi = LANE_X[2] + 1.4; // our carriageway, shoulder edge .. median edge
+  x = cineSide < 0 ? Math.max(lo, Math.min(hi, x)) : Math.max(-hi, Math.min(-lo, x));
+  // never inside a vehicle: rise over its roof
+  const cars = traffic.near;
+  for (const o of cars) if (o.kind !== 'dog' && Math.abs(x - o.x) < (o.hw || 1) + 0.5 && Math.abs(z - o.z) < (o.hl || 2) + 0.5) y = Math.max(y, (o.big ? 4.6 : 2.3));
+  for (const w of traffic.wrecks.values()) { const r = w.view?.root?.position; if (r && Math.abs(x - r.x) < w.cw / 2 + 0.8 && Math.abs(z - r.z) < w.cl / 2 + 0.8) y = Math.max(y, w.big ? 4.6 : 2.6); }
+  const p = S.player;
+  if (p) { const cp = p.crashed ? p.crashPos : p; if (Math.abs(x - cp.x) < p.hw + 0.5 && Math.abs(z - cp.z) < p.hl + 0.5) y = Math.max(y, 2.3); }
+  return [x, y, z];
+});
+const BYSTANDER = [
+  ['Ambulance bulao, jaldi!', 'ایمبولینس بلاؤ، جلدی!'], ['Bhai, theek ho?', 'بھائی، ٹھیک ہو؟'], ['Allah khair kare!', 'اللہ خیر کرے!'],
+  ['Itni tez kyun chala raha tha?', 'اتنی تیز کیوں چلا رہا تھا؟'], ['Motorway Police ko call karo!', 'موٹروے پولیس کو کال کرو!'],
+];
+// ---- crash: impact close-up in slow motion, the tumble from above, a slow crane over the wreck, fade, respawn
+let crashCine = null;
+function startCrashCine(p, o, cx, cz, speed0, what) {
+  if (S.spec) return;
+  cineSide = cx < 0 ? -1 : 1;
+  crashCine = { T: 0, ix: cx, iz: cz, s: camSide(cx), kmh: Math.round(speed0 * 3.6), what, said: 0, out: false };
+  S.respawnT = 6.2; // the cutscene runs to the respawn
+  S.slowmo = 1.5;
+  S.slowK = 0.2;
+  dogCine && endDogCine(true);
+  film.on();
+  film.fade(0);
+}
+function updateCrashCine(rdt) {
+  const c = crashCine;
+  if (!c) return;
+  c.T += rdt;
+  const p = S.player;
+  if (!p || S.spec) return endCrashCine();
+  if (c.T > 3.0 && c.said < 1) {
+    c.said = 1;
+    film.sub(`Hit a ${c.what} at ${c.kmh} km/h`, `${c.kmh} کلومیٹر فی گھنٹہ کی رفتار سے ٹکر`, 'CRASH', 2.2);
+  }
+  if (c.T > 4.1 && c.said < 2) {
+    c.said = 2;
+    const [en, ur] = RNDL(BYSTANDER);
+    film.sub(en, ur, 'BYSTANDER', 1.8);
+  }
+  if (c.T > 5.4 && !c.out) { c.out = true; film.fade(1, 0.6); }
+  if (!p.crashed) { // respawned: fade back in on the road
+    film.fade(0, 0.7);
+    setTimeout(() => !crashCine && !dogCine && !police.pull && film.off(), 750);
+    crashCine = null;
+  }
+}
+function endCrashCine() {
+  crashCine = null;
+  if (!police.pull) film.off();
+}
+function crashCam(p) {
+  const c = crashCine, T = c.T, cp = p.crashPos, s = c.s;
+  if (T < 1.5) { // 1. low and close at the impact, shaking with it
+    const k = ease(T / 1.5);
+    return shot(camera, T, [onRoad(c.ix + s * (3.2 + k * 0.8)), 0.55 + k * 0.25, c.iz - 3.8 + k * 0.6], [cp.x, cp.y + 0.4, cp.z], 42, 1.6 - k);
+  }
+  if (T < 3.0) { // 2. from above and ahead: the tumble, glass and parts flying
+    const k = ease((T - 1.5) / 1.5);
+    return shot(camera, T, [onRoad(cp.x - s * 2.2), 3.8 - k * 1.3, cp.z - 9 + k * 2], [cp.x, cp.y + 0.3, cp.z], 40, 0.8);
+  }
+  // 3. a slow crane up from the far shoulder over the wreck, smoke drifting
+  const k = ease((T - 3.0) / 2.6);
+  return shot(camera, T, [onRoad(cp.x + s * (9 - k * 2)), 1.3 + k * 5, cp.z + 10 - k * 3], [cp.x, cp.y + 0.2, cp.z], 38, 0.5);
+}
+
+// ---- the stray dog: struck in slow motion from the bumper, tracked through the air, lands, finds its feet and limps
+// to the verge while you stop; a word from the driver, fade, back on the road. The dog is never badly hurt.
 let dogCine = null;
-const DOG_CINE_T = 3.4; // real seconds
+const DOG_T = 6.4;
 function startDogCine(p, o) {
-  if (dogCine || !o.view) return;
-  const s = Math.sign(o.x - p.x) || (Math.random() < 0.5 ? -1 : 1); // knocked away from the car's centre line
+  if (dogCine || !o.view || S.spec) return;
+  const s = Math.sign(o.x - p.x) || (Math.random() < 0.5 ? -1 : 1);
   const v = Math.max(6, p.speed);
+  cineSide = p.x < 0 ? -1 : 1;
   dogCine = {
     o, T: 0, s, landed: 0, up: false, x: o.x, y: 0.25, z: o.z,
-    vx: s * (2.2 + v * 0.08), vy: Math.min(6.5, 2.6 + v * 0.12), vz: -v * 0.55,
-    rx: 0, rz: 0, wx: (Math.random() * 2 - 1) * 9, wz: -s * (8 + v * 0.3), yaw: o.view.root.rotation.y,
-    ix: o.x, iz: o.z, // impact point
+    vx: s * (2.0 + v * 0.07), vy: Math.min(6.5, 2.8 + v * 0.12), vz: -v * 0.5,
+    rx: 0, rz: 0, wx: (Math.random() * 2 - 1) * 8, wz: -s * (7 + v * 0.25), yaw: o.view.root.rotation.y,
+    said: 0, out: false, back: false,
   };
-  S.slowmo = Math.max(S.slowmo, 1.6);
-  hud.popup('STRAY DOG!', 'bad');
-  if (!dogCine.el) {
-    let el = document.getElementById('dogcine');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'dogcine';
-      el.innerHTML = '<i></i><b></b>';
-      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:29';
-      for (const [k, side] of [['i', 'top'], ['b', 'bottom']]) el.querySelector(k).style.cssText = `position:absolute;left:0;right:0;${side}:0;height:0;background:#000;transition:height .35s ease;display:block`;
-      document.body.appendChild(el);
-    }
-    dogCine.el = el;
-  }
-  requestAnimationFrame(() => { for (const b of dogCine?.el.children || []) b.style.height = '11vh'; });
-  document.body.classList.add('cine-on');
+  S.slowmo = Math.max(S.slowmo, 2.6);
+  S.slowK = 0.18;
+  if (!p.isBike && !p.isHorse) { S.cineHold = true; S.cineShield = DOG_T + 2.5; film.on(); film.fade(0); } // the traffic can't see you stop: no rear-ending during the scene
 }
-function endDogCine() {
-  if (!dogCine) return;
-  for (const b of dogCine.el.children) b.style.height = '0';
-  if (!police.pull) document.body.classList.remove('cine-on');
+function endDogCine(keepFilm) {
   dogCine = null;
+  S.cineHold = false;
+  if (!keepFilm && !crashCine && !police.pull) film.off();
 }
 function updateDogCine(dt, rdt) {
   const c = dogCine;
   if (!c) return;
   c.T += rdt;
-  const o = c.o, view = o.view;
-  const p = S.player;
-  if (c.T > DOG_CINE_T || !traffic.dogs.has(o.k) || !p || S.spec || police.pull) return endDogCine();
-  if (p.crashed) { // a bike / horse went down too: the crash camera takes over, just finish the dog's flight
-    for (const b of c.el.children) b.style.height = '0';
-  }
+  const o = c.o, view = o.view, p = S.player;
+  if (!traffic.dogs.has(o.k) || !p || S.spec || police.pull) return endDogCine();
+  const film_ = !p.crashed && !p.isBike && !p.isHorse;
+  if (film_) {
+    if (c.T > 4.3 && c.said < 1) { c.said = 1; film.sub('Oh no... it\'s getting up. Shukar hai.', 'اوہ نہیں... اٹھ گیا۔ شکر ہے۔', 'YOU', 2.2); }
+    if (c.T > 5.6 && !c.out) { c.out = true; film.fade(1, 0.5); }
+    if (c.T > DOG_T && !c.back) { c.back = true; film.fade(0, 0.6); S.cineHold = false; setTimeout(() => !crashCine && !police.pull && film.off(), 650); dogCine = null; return; }
+  } else if (c.T > 4.5) return endDogCine(true);
   const root = view.root;
   if (!c.landed) {
     c.vy -= 9.8 * dt;
@@ -814,49 +884,48 @@ function updateDogCine(dt, rdt) {
     c.rx += c.wx * dt; c.rz += c.wz * dt;
     if (c.y <= 0 && c.vy < 0) {
       c.y = 0;
-      if (Math.abs(c.vy) > 2.2) { c.vy = -c.vy * 0.28; c.wx *= 0.5; c.wz *= 0.5; } // one bounce
-      else { c.landed = c.T; c.vy = 0; sound.bark(0.8); }
+      if (Math.abs(c.vy) > 2.2) { c.vy = -c.vy * 0.28; c.wx *= 0.5; c.wz *= 0.5; }
+      else { c.landed = c.T; c.vy = 0; sound.bark(0.8); c.lx = c.x; c.lz = c.z; }
     }
   } else {
-    // slide to a stop, roll back onto its feet, then trot off to the near verge
     const k = Math.min(1, dt * 5);
     c.vx -= c.vx * k; c.vz -= c.vz * k;
     c.x += c.vx * dt; c.z += c.vz * dt;
     const since = c.T - c.landed;
-    if (since > 0.35) {
-      c.rx += (Math.round(c.rx / (Math.PI * 2)) * Math.PI * 2 - c.rx) * Math.min(1, rdt * 6);
-      c.rz += (Math.round(c.rz / (Math.PI * 2)) * Math.PI * 2 - c.rz) * Math.min(1, rdt * 6);
+    if (since > 0.45) {
+      c.rx += (Math.round(c.rx / (Math.PI * 2)) * Math.PI * 2 - c.rx) * Math.min(1, rdt * 5);
+      c.rz += (Math.round(c.rz / (Math.PI * 2)) * Math.PI * 2 - c.rz) * Math.min(1, rdt * 5);
     }
-    if (since > 0.75) {
+    if (since > 1.0) {
       if (!c.up) { c.up = true; sound.bark(0.5); }
-      const dir = c.s; // away across the shoulder
-      c.x += dir * 3.4 * dt;
-      c.z -= 1.2 * dt;
-      c.yaw += ((dir > 0 ? -Math.PI / 2 : Math.PI / 2) - c.yaw) * Math.min(1, rdt * 5);
-      view.anim?.speed(3.4);
-      view.anim?.update(dt * 0.85); // a limp: a touch slower than the stride wants
-      if (!view.anim) view.animate?.(c.T * 14, 0.8);
+      c.x += c.s * 2.6 * dt;
+      c.z -= 0.8 * dt;
+      c.yaw += ((c.s > 0 ? -Math.PI / 2 : Math.PI / 2) - c.yaw) * Math.min(1, rdt * 4);
+      view.anim?.speed(2.6);
+      view.anim?.update(dt * 0.8); // a limp
+      if (!view.anim) view.animate?.(c.T * 12, 0.7);
     } else view.anim?.speed(0);
   }
   root.position.set(c.x, c.y, c.z);
   root.rotation.set(c.rx, c.yaw, c.rz, 'YXZ');
 }
-// the two cinematic shots (fov returned); p = player
 function dogCam(p) {
   const c = dogCine;
-  if (!c || p.crashed) return 0;
-  const T = c.T, hand = Math.sin(T * 2.1) * 0.03;
-  if (T < 1.7) {
-    // 1. low on the shoulder ahead of the impact, looking back: the car ploughs through, the dog tumbles across frame
-    const k = Math.min(1, T / 1.7);
-    camera.position.set(c.ix - c.s * 6.8 + hand, 1.0 + k * 0.3, c.iz - 14 + k * 2);
-    camera.lookAt(c.x * 0.7 + p.x * 0.3, 0.8 + Math.max(0, c.y) * 0.6, c.z * 0.7 + p.z * 0.3);
-    return 38;
+  if (!c || p.crashed || p.isBike || p.isHorse) return 0;
+  const T = c.T, s = c.s;
+  if (T < 1.1) { // 1. bumper-level beside the nose: the dog right there, the moment of impact
+    return shot(camera, T, [onRoad(p.x + s * 1.25), 0.5, p.z - p.hl - 0.6], [c.x, Math.min(c.y, 1.1) + 0.25, c.z - 0.5], 44, 1.2);
   }
-  // 2. over the dog: it finds its feet and runs off, your car pulling away behind
-  camera.position.set(c.x - c.s * 2.6 + hand, 1.6, c.z + 3.6);
-  camera.lookAt(c.x, 0.5, c.z - 1);
-  return 46;
+  if (T < 2.6) { // 2. flying alongside it, the car sliding by behind
+    return shot(camera, T, [onRoad(c.x - camSide(c.x) * -4.2), Math.max(0.9, c.y + 0.5), c.z + 0.8], [c.x, c.y + 0.2, c.z], 40, 0.9);
+  }
+  if (T < 4.2) { // 3. on the tarmac at its level as it lands, rolls and gets its legs under it
+    const ax = c.lx ?? c.x, az = c.lz ?? c.z;
+    return shot(camera, T, [onRoad(ax + camSide(ax) * 2.4), 0.32, az - 2.6], [c.x, 0.3, c.z], 38, 0.6);
+  }
+  // 4. high and wide: it limps off to the verge, your car stopped behind it, hazard of a moment over
+  const k = ease((T - 4.2) / 2.2);
+  return shot(camera, T, [onRoad(c.x + camSide(c.x) * 3.5), 1.8 + k * 1.4, c.z + 6 + k * 2], [c.x * 0.8 + p.x * 0.2, 0.5, c.z * 0.8 + p.z * 0.2], 40, 0.5);
 }
 
 function bump(p, o, hit, impact, side) {
@@ -903,6 +972,7 @@ function crash(p, o, hit, impact, side) {
   hud.doFlash();
   const what = { car: o.type ? o.type.toUpperCase() : 'CAR', cart: o.type === 'tanga' ? 'TANGA' : 'DONKEY CART', dog: 'STRAY DOG', wreck: 'WRECK' }[o.kind] || '';
   hud.bigText('CRASH!', `Hit a ${what.toLowerCase()} at ${Math.round(speed0 * 3.6)} km/h`, 'crash', 2.8);
+  startCrashCine(p, o, cxp, czp, speed0, what.toLowerCase() || 'something'); // [cine]
   if (o.kind === 'car' || o.kind === 'cart') {
     const w = makeWreck(o, impact, hit, sideSign, side);
     const vis = traffic.addWreck(w);
@@ -1244,7 +1314,8 @@ function updateCamera(rdt, snap) {
   }
   if (rest.open && p && !p.crashed && !S.spec && rest.pitCam(camera, p)) fov = 50; // [rest] pit-stop camera
   if (p && !S.spec) { const cf = police.cineCam(camera, p); if (cf) fov = cf; } // [police2] [cine] pull-over cutscene
-  if (p && !S.spec && !p.crashed && dogCine) { const cf = dogCam(p); if (cf) fov = cf; } // [dogcine]
+  if (p && !S.spec && dogCine) { const cf = dogCam(p); if (cf) fov = cf; } // [cine] stray dog
+  if (p && !S.spec && crashCine && p.crashed) fov = crashCam(p); // [cine] crash
   const sh = effects.shake;
   if (sh > 0.01) {
     camera.position.x += rnd(sh * 0.3);

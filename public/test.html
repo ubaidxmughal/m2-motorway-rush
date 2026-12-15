@@ -143,23 +143,23 @@
 
       <div class="section-label">Test Difficulty</div>
       <div class="diff-row" id="diff-row">
-        <button class="diff-opt active" data-diff="standard" type="button">
+        <button class="diff-opt" data-diff="standard" type="button">
           <b>Practice lane (4.2m wide)</b>
-          <small>Wider turn · one cone is still a fail</small>
+          <small>Wider turn · 2 minutes</small>
         </button>
         <button class="diff-opt" data-diff="official" type="button">
           <b>Traffic Police lane (3.5m wide)</b>
-          <small>Real exam width · one cone is a fail</small>
+          <small>Exam width · tighter stop boxes</small>
+        </button>
+        <button class="diff-opt active" data-diff="real" type="button">
+          <b>Real exam (3.0m wide)</b>
+          <small>Packed cones · 90 seconds · no stopping · tight stop box</small>
         </button>
       </div>
 
       <div class="rules-box">
         <b>How to pass</b>
-        <ol>
-          <li>In <b>D</b>, drive the L forward. Stop with the <b>whole car</b> inside the blue <b>END BOX</b>.</li>
-          <li>Press <b>E</b> for <b>R</b>. Reverse the same L. Stop with the <b>whole car</b> inside the green <b>START BOX</b>.</li>
-          <li>A cone, a wheel over the yellow line, a correction in the wrong direction, a long stop or going over <b>2 minutes</b> fails the test.</li>
-        </ol>
+        <ol id="rules-list"></ol>
       </div>
 
       <div id="load-note">Loading 3D Pakistani car models...</div>

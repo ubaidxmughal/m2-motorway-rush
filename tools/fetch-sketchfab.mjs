@@ -44,6 +44,7 @@ export const MODELS = {
   // [ltest] L-test yard: real low-poly boundary wall and a classic Mercedes-Benz SL300 roadster
   wall: { uid: '98ff2cd52fee41e09ca846e5bbd0521d', note: 'low-poly wall (L-test yard boundary)' },
   mercedes: { uid: '3c1925e1190c4f33aef0e9e83ad6b98c', note: 'Mercedes-Benz SL300 roadster (L-test vehicle)' },
+  interior: { uid: 'c5f830a811af4917972de8fa47949de9', note: 'Car interior by Gerhald (CC-BY, 21k tris)' },
 };
 
 const API = 'https://api.sketchfab.com/v3/models/';

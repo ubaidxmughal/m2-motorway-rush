@@ -39,7 +39,13 @@ const howto = document.getElementById('howto');
 const howtoClose = document.getElementById('howto-close');
 const how1 = document.getElementById('how-1');
 const how2 = document.getElementById('how-2');
-if (howtoClose) howtoClose.addEventListener('click', () => howto.classList.add('hidden'));
+// "How to pass" stays hidden once the player closes it (remembered across tests and reloads)
+const HOWTO_DISMISSED_KEY = 'ltest-howto-dismissed';
+const howtoDismissed = () => localStorage.getItem(HOWTO_DISMISSED_KEY) === '1';
+if (howtoClose) howtoClose.addEventListener('click', () => {
+  howto.classList.add('hidden');
+  localStorage.setItem(HOWTO_DISMISSED_KEY, '1');
+});
 
 // ---- Car specs ----
 const CAR_META = {
@@ -52,9 +58,12 @@ const CAR_META = {
 };
 
 const DIFFS = {
-  standard: { width: 4.2, label: 'Practice lane' },
-  official: { width: 3.5, label: 'Traffic Police lane' },
+  standard: { width: 4.2, coneStep: 1.85, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
+  official: { width: 3.5, coneStep: 1.65, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
+  // Real yard: packed cone line, no pausing, box only just longer than the car. No speed limit.
+  real: { width: 3.05, coneStep: 1.15, time: 90, hesitate: 4, speed: 0, boxPad: 0.32, label: 'Real exam' },
 };
+const diffNow = () => DIFFS[selectedDiff] || DIFFS.standard;
 
 const CAM_MODES = [
   { id: 'cabin', label: 'IN CAR' },
@@ -66,7 +75,7 @@ const CAM_MODES = [
 // ---- State ----
 let selectedCar = 'mehran';
 let selectedColor = '#f3f5f7';
-let selectedDiff = 'standard';
+let selectedDiff = 'real';
 let camIdx = 0;
 let mirrorsOn = true;
 
@@ -87,7 +96,7 @@ const car = {
   view: null, w: 1.55, l: 3.4, h: 1.45,
 };
 
-let trackW = DIFFS.standard.width;
+let trackW = DIFFS.real.width;
 let cones = [];
 let trackGroup = null;
 let flagMesh = null;
@@ -150,10 +159,10 @@ camera.position.set(0, 1.2, 8);
 camera.layers.enable(1);
 camera.layers.enable(2);
 
-// Side mirrors are the size of a real mirror seen from the seat. Rearview is wider and shorter.
-const camLeftMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 120);
-const camRightMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 120);
-const camRearMirror = new THREE.PerspectiveCamera(58, 192 / 58, 0.1, 140);
+// Side mirrors: like a real wing mirror, the inner edge shows your own car's flank, the rest the lane behind.
+const camLeftMirror = new THREE.PerspectiveCamera(30, 210 / 132, 0.05, 160);
+const camRightMirror = new THREE.PerspectiveCamera(30, 210 / 132, 0.05, 160);
+const camRearMirror = new THREE.PerspectiveCamera(50, 268 / 82, 0.12, 180);
 for (const c of [camLeftMirror, camRightMirror, camRearMirror]) c.layers.enable(2);
 
 // Sun & sky lighting
@@ -364,50 +373,73 @@ const YARD_EDGES = [
 ];
 const WALL_HEIGHT = 1.8;
 
-function addBoxWalls() {
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.9 });
-  for (const [x, z, along, len] of YARD_EDGES) {
-    const w = along === 'x' ? len : 0.4, d = along === 'x' ? 0.4 : len;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, WALL_HEIGHT, d), wallMat);
-    m.position.set(x, WALL_HEIGHT / 2, z);
-    m.receiveShadow = true;
-    m.castShadow = true;
-    scene.add(m);
+// Plastered boundary wall like a real government yard: cream panels, pillars every few metres,
+// a concrete coping strip on top and a grey skirt at the base.
+function makePlasterTex(base = '#e8e2d2') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) {
+    const v = Math.random();
+    ctx.fillStyle = v > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(80,70,55,0.06)';
+    ctx.fillRect(Math.random() * 128, Math.random() * 128, 1.5, 1.5);
   }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
-// Real low-poly wall (public/models/wall.glb, CC-BY, see CREDITS.md), scaled to WALL_HEIGHT and tiled along each edge
-async function buildYardWalls() {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync('/models/wall.glb');
-  const proto = gltf.scene;
-  proto.updateMatrixWorld(true);
-  const pBox = new THREE.Box3().setFromObject(proto);
-  const pSize = pBox.getSize(new THREE.Vector3());
-  const pCenter = pBox.getCenter(new THREE.Vector3());
-  if (pSize.y <= 0) throw new Error('wall model is empty');
-  const s = WALL_HEIGHT / pSize.y; // uniform scale to the yard wall height
-  const alongIdx = pSize.x >= pSize.z ? 0 : 2; // local axis the wall segment runs along
-  const pieceLen = pSize[alongIdx === 0 ? 'x' : 'z'] * s;
+function buildYardWalls() {
+  const plaster = new THREE.MeshStandardMaterial({ map: makePlasterTex(), roughness: 0.92 });
+  const pillarMat = new THREE.MeshStandardMaterial({ map: makePlasterTex('#ded6c2'), roughness: 0.9 });
+  const copingMat = new THREE.MeshStandardMaterial({ color: 0xcfc9ba, roughness: 0.8 });
+  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x9b9486, roughness: 0.95 });
+
+  const panelGeo = new THREE.BoxGeometry(1, WALL_HEIGHT, 0.28);
+  const pillarGeo = new THREE.BoxGeometry(0.46, WALL_HEIGHT + 0.28, 0.46);
+  const capGeo = new THREE.BoxGeometry(0.58, 0.1, 0.58);
+  const copingGeo = new THREE.BoxGeometry(1, 0.09, 0.4);
+  const skirtGeo = new THREE.BoxGeometry(1, 0.22, 0.36);
 
   for (const [x, z, along, len] of YARD_EDGES) {
-    const n = Math.max(1, Math.round(len / pieceLen));
-    const step = len / n; // every piece is stretched along its run so the edge closes exactly
-    for (let i = 0; i < n; i++) {
-      const piece = proto.clone(true);
-      piece.scale.set(s, s, s);
-      piece.scale.setComponent(alongIdx, s * (step / pieceLen));
-      piece.position.copy(pCenter).multiply(piece.scale).negate(); // segment centred on its holder
-      const holder = new THREE.Group();
-      const t = -len / 2 + (i + 0.5) * step;
-      holder.position.set(along === 'x' ? x + t : x, WALL_HEIGHT / 2, along === 'x' ? z : z + t);
-      // local run axis -> world axis
-      const wantX = along === 'x';
-      holder.rotation.y = (alongIdx === 0) === wantX ? 0 : Math.PI / 2;
-      holder.add(piece);
-      piece.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      scene.add(holder);
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.rotation.y = along === 'x' ? 0 : Math.PI / 2;
+
+    // Panel, coping and skirt run the whole edge
+    const panelMat = plaster.clone();
+    panelMat.map = plaster.map.clone();
+    panelMat.map.repeat.set(len / 2.4, 1);
+    const panel = new THREE.Mesh(panelGeo, panelMat);
+    panel.scale.x = len;
+    panel.position.y = WALL_HEIGHT / 2;
+    const coping = new THREE.Mesh(copingGeo, copingMat);
+    coping.scale.x = len;
+    coping.position.y = WALL_HEIGHT + 0.045;
+    const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+    skirt.scale.x = len;
+    skirt.position.y = 0.11;
+    for (const m of [panel, coping, skirt]) {
+      m.castShadow = m.receiveShadow = true;
+      group.add(m);
     }
+
+    // Pillars with small caps every ~4.5 m
+    const n = Math.max(2, Math.round(len / 4.5));
+    for (let i = 0; i <= n; i++) {
+      const t = -len / 2 + (len / n) * i;
+      const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+      pillar.position.set(t, (WALL_HEIGHT + 0.28) / 2, 0);
+      const cap = new THREE.Mesh(capGeo, copingMat);
+      cap.position.set(t, WALL_HEIGHT + 0.33, 0);
+      pillar.castShadow = pillar.receiveShadow = true;
+      cap.castShadow = true;
+      group.add(pillar, cap);
+    }
+
+    scene.add(group);
   }
 }
 
@@ -669,21 +701,42 @@ function addZone(parent, x1, z1, x2, z2, color) {
   addLine(parent, x1, z2, x1, z1, 0xeeeeea, 0.1);
 }
 
+// Stop boxes. Practice leaves room. The real exam box is only a little longer than the car.
+function zones() {
+  const hw = trackW / 2;
+  const zTop = -11.0;
+  const zInner = zTop + trackW;
+  const pad = diffNow().boxPad;
+  const half = car.l * 0.5 + pad;
+  const margin = 0.12;
+  return {
+    hw, zTop, zInner,
+    startX1: -hw + margin, startX2: hw - margin,
+    startZ1: Math.max(zInner + 0.4, 7.4 - half),
+    startZ2: Math.min(10.75, 7.4 + half),
+    endX1: Math.max(7.6, 11.2 - half),
+    endX2: Math.min(14.3, 11.2 + half),
+    endZ1: zTop + margin,
+    endZ2: zInner - margin,
+  };
+}
+
 function buildTrack() {
   if (trackGroup) scene.remove(trackGroup);
   trackGroup = new THREE.Group();
   cones = [];
 
-  trackW = DIFFS[selectedDiff].width;
+  trackW = diffNow().width;
   const hw = trackW / 2;
   const zStart = 11.0;
   const zTop = -11.0;
   const zInner = zTop + trackW;
   const xEnd = 14.5;
+  const box = zones();
 
   // Painted Start Box (Green) & End Box (Blue)
-  addZone(trackGroup, -hw + 0.15, 4.2, hw - 0.15, 10.6, 0x22c55e);
-  addZone(trackGroup, 8.0, zTop + 0.15, xEnd - 0.2, zInner - 0.15, 0x3b82f6);
+  addZone(trackGroup, box.startX1, box.startZ1, box.startX2, box.startZ2, 0x22c55e);
+  addZone(trackGroup, box.endX1, box.endZ1, box.endX2, box.endZ2, 0x3b82f6);
 
   // Outer & Inner yellow boundary lines
   addLine(trackGroup, -hw, zStart, -hw, zTop);         // Left outer wall
@@ -716,11 +769,12 @@ function buildTrack() {
     }
   };
 
-  addConeRow(-hw, zStart, -hw, zTop);
-  addConeRow(-hw, zTop, xEnd, zTop);
-  addConeRow(xEnd, zTop, xEnd, zInner, 1.4);
-  addConeRow(hw, zStart, hw, zInner);
-  addConeRow(hw, zInner, xEnd, zInner);
+  const step = diffNow().coneStep;
+  addConeRow(-hw, zStart, -hw, zTop, step);
+  addConeRow(-hw, zTop, xEnd, zTop, step);
+  addConeRow(xEnd, zTop, xEnd, zInner, Math.min(step, 1.25));
+  addConeRow(hw, zStart, hw, zInner, step);
+  addConeRow(hw, zInner, xEnd, zInner, step);
 
   scene.add(trackGroup);
 }
@@ -816,6 +870,33 @@ function attachCarLights(v) {
   v.model.add(reverseSpillLight);
 }
 
+// Real mesh half-size in car space (+X right, +Z back). Spec width misses the Cultus doors.
+const bodyExt = { x: 0.85, z: 1.9, top: 1.45 };
+function measureBody(v) {
+  const space = v.model;
+  const node = v.glb?.obj || space;
+  space.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(space.matrixWorld).invert();
+  const box = new THREE.Box3();
+  const p = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  node.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox;
+    m.multiplyMatrices(inv, o.matrixWorld);
+    for (const x of [b.min.x, b.max.x]) {
+      for (const y of [b.min.y, b.max.y]) {
+        for (const z of [b.min.z, b.max.z]) box.expandByPoint(p.set(x, y, z).applyMatrix4(m));
+      }
+    }
+  });
+  if (box.isEmpty()) return;
+  bodyExt.x = Math.max(Math.abs(box.min.x), box.max.x, v.w * 0.5);
+  bodyExt.z = Math.max(Math.abs(box.min.z), box.max.z, v.l * 0.5);
+  bodyExt.top = Math.max(box.max.y, 1);
+}
+
 async function spawnCar() {
   if (car.view) scene.remove(car.view.root);
   await loadHd(selectedCar).catch(() => {});
@@ -827,7 +908,9 @@ async function spawnCar() {
   car.w = v.w;
   car.l = v.l;
   car.h = v.h;
+  measureBody(v);
   scene.add(v.root);
+  if (!running) buildTrack();
   setLayer(v.model, 2);
   if (v.shadow) setLayer(v.shadow, 2);
   buildCabin(v);
@@ -1331,12 +1414,11 @@ function updateHud() {
   steerSvg.style.transform = `rotate(${-car.steer * 220}deg)`;
 }
 
-// Real test rules: two minutes, no corrections in the wrong direction, no long stops on the track
-const TIME_LIMIT = 120;
-const HESITATE_LIMIT = 10;
+// Per difficulty: time, no correction the wrong way, no long stop. Real exam also caps speed.
 let stillTime = 0;
 let moved = false;
 let timeWarned = false;
+let speedWarned = false;
 let resultTimer = 0;
 let examiner = null;
 const khidmatCrowd = [];
@@ -1355,15 +1437,15 @@ async function spawnExaminer() {
     examiner = p;
   }
 
-  // Waiting applicants, spectators & a second officer around the Khidmat Center so you're not alone
+  // Waiting applicants & a second officer safely along the Khidmat Center porch (well clear of the L-track)
   const spots = [
-    { kind: 'police_officer', x: -12.6, z: -5.4, yaw: Math.PI * 0.45, seed: 11 },
-    { kind: 'man_sk_white',   x: -11.4, z: -3.2, yaw: Math.PI * 0.55, seed: 12 },
-    { kind: 'woman_hijab',    x: -12.2, z: -1.6, yaw: Math.PI * 0.48, seed: 13 },
-    { kind: 'man_sk_brown',   x: -11.0, z:  2.2, yaw: Math.PI * 0.52, seed: 14 },
-    { kind: 'man_kurta',      x: -11.5, z:  8.8, yaw: Math.PI * 0.42, seed: 15 },
-    { kind: 'woman_office',   x: -11.2, z: 12.6, yaw: Math.PI * 0.58, seed: 16 },
-    { kind: 'man_sk_maroon',  x:   8.5, z: -6.8, yaw: -Math.PI * 0.35, seed: 17 },
+    { kind: 'police_officer', x: -13.2, z: -5.4, yaw: Math.PI * 0.45, seed: 11 },
+    { kind: 'man_sk_white',   x: -12.6, z: -3.2, yaw: Math.PI * 0.55, seed: 12 },
+    { kind: 'woman_hijab',    x: -13.0, z: -1.4, yaw: Math.PI * 0.48, seed: 13 },
+    { kind: 'man_sk_brown',   x: -12.4, z:  1.8, yaw: Math.PI * 0.52, seed: 14 },
+    { kind: 'man_kurta',      x: -12.6, z:  6.4, yaw: Math.PI * 0.42, seed: 15 },
+    { kind: 'woman_office',   x: -12.4, z: 10.6, yaw: Math.PI * 0.58, seed: 16 },
+    { kind: 'man_sk_maroon',  x: -12.8, z: 14.8, yaw: Math.PI * 0.50, seed: 17 },
   ];
   for (const s of spots) {
     const person = s.kind === 'police_officer'
@@ -1411,14 +1493,19 @@ function resetTest() {
   stillTime = 0;
   moved = false;
   timeWarned = false;
+  speedWarned = false;
   resultTimer = 0;
   running = true;
   resultOverlay.classList.add('hidden');
   startOverlay.classList.add('hidden');
   briefSkip.classList.add('hidden');
-  howto.classList.remove('hidden');
+  howto.classList.add('hidden');
   phaseBanner.className = '';
-  examinerSays('Drive forward and stop with the whole car inside the box at the end. Do not touch a cone or the yellow line. You have 2 minutes.');
+  const d0 = diffNow();
+  const t0 = d0.time >= 120 ? '2 minutes' : `${d0.time} seconds`;
+  examinerSays(selectedDiff === 'real'
+    ? `Real exam. Keep moving, whole car inside the box, do not touch anything. You have ${t0}.`
+    : `Drive forward and stop with the whole car inside the box at the end. Do not touch a cone or the yellow line. You have ${t0}.`);
   applyCamMode();
   updateHud();
 }
@@ -1630,23 +1717,34 @@ function stepPhysics(dt) {
   // A cone already touched can never become a pass, even during the short fail pause.
   if (conesHit > 0 || pendingFailTimer > 0) return;
 
-  if (elapsed > TIME_LIMIT) {
-    finishTest(false, 'Failed. Time is up. The L-test must be finished within 2 minutes.');
+  const rules = diffNow();
+  if (elapsed > rules.time) {
+    const limit = rules.time >= 120 ? '2 minutes' : `${rules.time} seconds`;
+    finishTest(false, `Failed. Time is up. This test must be finished within ${limit}.`);
     return;
   }
-  if (!timeWarned && elapsed > TIME_LIMIT - 30) {
+  if (!timeWarned && elapsed > rules.time - (rules.time > 60 ? 30 : 20)) {
     timeWarned = true;
-    showToast('30 seconds left');
+    showToast(rules.time > 60 ? '30 seconds left' : '20 seconds left');
+  }
+  if (rules.speed && Math.abs(car.speed) > rules.speed) {
+    finishTest(false, `Failed. Too fast. The real L-test is driven under ${Math.round(rules.speed * 3.6)} km/h.`);
+    return;
+  }
+  if (rules.speed && !speedWarned && Math.abs(car.speed) > rules.speed * 0.82) {
+    speedWarned = true;
+    showToast(`Slow down. Limit is ${Math.round(rules.speed * 3.6)} km/h`);
   }
   if (!carInLane()) {
     finishTest(false, 'Failed. A wheel went over the yellow boundary line.');
     return;
   }
-  if (stage === 1 && car.speed < -0.3) {
+  const backLimit = rules.speed ? 0.18 : 0.3;
+  if (stage === 1 && car.speed < -backLimit) {
     finishTest(false, 'Failed. No reversing to correct during the forward drive.');
     return;
   }
-  if (stage === 2 && car.speed > 0.3) {
+  if (stage === 2 && car.speed > backLimit) {
     finishTest(false, 'Failed. No driving forward to correct during the reverse.');
     return;
   }
@@ -1655,23 +1753,23 @@ function stepPhysics(dt) {
     stillTime = 0;
   } else if (moved) {
     stillTime += dt;
-    if (stillTime > HESITATE_LIMIT) {
-      finishTest(false, 'Failed. You stopped too long on the track.');
+    if (stillTime > rules.hesitate) {
+      finishTest(false, rules.hesitate <= 4
+        ? 'Failed. You stopped on the track. In the real exam you must keep moving.'
+        : 'Failed. You stopped too long on the track.');
       return;
     }
   }
 
   // Stage boxes: the whole car (all four corners) must be stopped inside the paint.
-  const zTop = -11.0;
-  const zInner = zTop + trackW;
-  const hw = trackW / 2;
+  const box = zones();
   const stopped = Math.abs(car.speed) < 0.2;
 
   if (stage === 1) {
-    const inEnd = carInside(8.15, zTop + 0.2, 14.25, zInner - 0.2);
+    const inEnd = carInside(box.endX1, box.endZ1, box.endX2, box.endZ2);
     if (inEnd && stopped && car.gear === 'D') reachEndBox();
   } else if (stage === 2) {
-    const inStart = carInside(-hw + 0.2, 4.35, hw - 0.2, 10.45);
+    const inStart = carInside(box.startX1, box.startZ1, box.startX2, box.startZ2);
     if (inStart && stopped && car.gear === 'R') {
       finishTest(true, `Passed. Forward stop and reverse stop completed in ${hudTime.textContent}. No cones touched.`);
     }
@@ -1684,7 +1782,8 @@ function carInLane() {
   const zStart = 11.0, zTop = -11.0, zInner = zTop + trackW, xEnd = 14.5;
   const rightX = Math.cos(car.yaw), rightZ = -Math.sin(car.yaw);
   const backX = Math.sin(car.yaw), backZ = Math.cos(car.yaw);
-  const ww = car.w * 0.43, wl = car.l * 0.36;
+  const tight = selectedDiff === 'real';
+  const ww = car.w * (tight ? 0.47 : 0.43), wl = car.l * (tight ? 0.44 : 0.36);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const x = car.x + rightX * sx * ww + backX * sz * wl;
@@ -1770,44 +1869,47 @@ function updateCamera(dt) {
     }
   }
 
-  // Position Left Wing Mirror, Right Wing Mirror, and Rearview Mirror cameras on the car
-  const mirrorY = Math.max(0.95, car.h * 0.66);
-  const sideOut = car.w * 0.54;
-  const frontFwd = car.l * 0.16;
+  // Wing mirrors sit just outside the real doors (the Cultus mesh is wider than its spec).
+  // Looking almost straight back, the inner edge keeps a sliver of your own car like a real mirror.
+  const gap = 0.28;
+  const sideOut = bodyExt.x + gap;
+  const mirrorY = Math.min(1.15, Math.max(0.9, bodyExt.top * 0.7));
+  const frontFwd = Math.max(0.45, bodyExt.z * 0.2);
+  const backLook = 8;
+  const aimOut = 0.7;
 
-  // Left side mirror (looks back along left flank & rear-left wheel/cones)
   camLeftMirror.position.set(
     car.x - rx * sideOut + fx * frontFwd,
     mirrorY,
     car.z - rz * sideOut + fz * frontFwd
   );
   camLeftMirror.lookAt(
-    car.x - rx * (sideOut + 0.55) - fx * 6.5,
-    0.55,
-    car.z - rz * (sideOut + 0.55) - fz * 6.5
+    car.x - rx * (sideOut + aimOut) - fx * backLook,
+    0.35,
+    car.z - rz * (sideOut + aimOut) - fz * backLook
   );
 
-  // Right side mirror (looks back along right flank & rear-right wheel/cones)
   camRightMirror.position.set(
     car.x + rx * sideOut + fx * frontFwd,
     mirrorY,
     car.z + rz * sideOut + fz * frontFwd
   );
   camRightMirror.lookAt(
-    car.x + rx * (sideOut + 0.55) - fx * 6.5,
-    0.55,
-    car.z + rz * (sideOut + 0.55) - fz * 6.5
+    car.x + rx * (sideOut + aimOut) - fx * backLook,
+    0.35,
+    car.z + rz * (sideOut + aimOut) - fz * backLook
   );
 
-  // Center rearview mirror (clear unobstructed view from behind the rear glass, no roof bar)
+  // Rearview sits behind the real bumper so the Cultus hatch cannot fill it.
+  const rearOut = bodyExt.z + 0.35;
   camRearMirror.position.set(
-    car.x - fx * (car.l * 0.49),
-    car.h * 0.88,
-    car.z - fz * (car.l * 0.49)
+    car.x - fx * rearOut,
+    Math.max(1.05, bodyExt.top * 0.82),
+    car.z - fz * rearOut
   );
   camRearMirror.lookAt(
     car.x - fx * 12.0,
-    0.58,
+    0.52,
     car.z - fz * 12.0
   );
 }
@@ -1837,6 +1939,7 @@ function drawMinimap() {
 
   const hw = trackW / 2;
   const zTop = -11.0, zInner = zTop + trackW, xEnd = 14.5;
+  const box = zones();
 
   // Track fill
   mctx.fillStyle = '#25382d';
@@ -1845,9 +1948,9 @@ function drawMinimap() {
 
   // Zones
   mctx.fillStyle = 'rgba(34,197,94,0.45)';
-  mctx.fillRect(toX(-hw), toY(4.2), (hw * 2) * 4.7, 6.4 * 5.2);
+  mctx.fillRect(toX(box.startX1), toY(box.startZ1), (box.startX2 - box.startX1) * 4.7, (box.startZ2 - box.startZ1) * 5.2);
   mctx.fillStyle = 'rgba(59,130,246,0.45)';
-  mctx.fillRect(toX(8.0), toY(zTop), 6.3 * 4.7, trackW * 5.2);
+  mctx.fillRect(toX(box.endX1), toY(box.endZ1), (box.endX2 - box.endX1) * 4.7, (box.endZ2 - box.endZ1) * 5.2);
 
   // Cones
   for (const c of cones) {
@@ -1927,14 +2030,30 @@ document.querySelectorAll('.swatch').forEach(btn => {
   });
 });
 
+function syncRules() {
+  const d = diffNow();
+  const ol = document.getElementById('rules-list');
+  if (!ol) return;
+  const time = d.time >= 120 ? '2 minutes' : `${d.time} seconds`;
+  const hard = selectedDiff === 'real'
+    ? `A stop longer than <b>${d.hesitate} seconds</b> fails. Cones are packed tight and the stop box only just fits the car.`
+    : `A stop longer than <b>${d.hesitate} seconds</b> fails.`;
+  ol.innerHTML = `
+    <li>In <b>D</b>, drive the L forward. Stop with the <b>whole car</b> inside the blue <b>END BOX</b>.</li>
+    <li>Press <b>E</b> for <b>R</b>. Reverse the same L. Stop with the <b>whole car</b> inside the green <b>START BOX</b>.</li>
+    <li>One cone, the yellow line, or a correction the wrong way fails. ${hard} Limit is <b>${time}</b>.</li>`;
+}
+
 document.querySelectorAll('.diff-opt').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.diff-opt').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     selectedDiff = btn.dataset.diff;
+    syncRules();
     buildTrack();
   });
 });
+syncRules();
 
 btnStart.addEventListener('click', () => {
   initAudio();
@@ -2003,7 +2122,7 @@ function animate(now) {
 
 // ---- Boot ----
 buildEnvironment();
-buildYardWalls().catch((err) => { console.warn('[ltest] wall model', err); addBoxWalls(); });
+buildYardWalls();
 buildDemMountains().catch((err) => console.warn('[ltest] DEM mountains', err));
 buildTrack();
 applyCamMode();

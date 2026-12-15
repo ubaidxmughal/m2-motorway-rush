@@ -1240,7 +1240,7 @@ export class Police {
   // [cine] ---------------------------------------------------------------- the pull-over as a film
   // letterbox, no HUD, subtitles, a fade in and out, and a shot list driven by the sequence's phase and time
   cine(on) {
-    let el = this.cineEl;
+    let el = this.cineEl || (this.cineEl = document.getElementById('cine')); // [cine] shared with cine.js
     if (!el) {
       el = this.cineEl = document.createElement('div');
       el.id = 'cine';

@@ -68,10 +68,11 @@ html, body {
 /* ---- Phase Banner ---- */
 #phase-banner {
   position: fixed; top: 82px; left: 50%; transform: translateX(-50%);
+  max-width: min(680px, 92vw);
   background: rgba(8, 22, 14, 0.86);
   border: 1px solid rgba(255, 215, 102, 0.42);
   backdrop-filter: blur(12px);
-  border-radius: 999px;
+  border-radius: 14px;
   padding: 9px 22px;
   display: flex; align-items: center; gap: 12px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
@@ -85,7 +86,7 @@ html, body {
 #phase-banner.reverse #phase-dot { background: #fbbf24; box-shadow: 0 0 10px #fbbf24; }
 #phase-banner.danger { border-color: #ff5c5c; background: rgba(65, 12, 12, 0.9); }
 #phase-banner.danger #phase-dot { background: #ff5c5c; box-shadow: 0 0 10px #ff5c5c; }
-#phase-text { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
+#phase-text { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.35; }
 
 /* ---- Toast Popups ---- */
 #toast {
@@ -241,6 +242,8 @@ html, body {
 .swatch.active { border-color: #ffd766; transform: scale(1.15); box-shadow: 0 0 10px rgba(255,215,102,0.6); }
 
 .diff-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.diff-opt[data-diff="real"] { grid-column: 1 / -1; border-color: rgba(248, 113, 113, 0.45); }
+.diff-opt[data-diff="real"].active { background: rgba(120, 28, 28, 0.55); border-color: #ffd766; }
 .diff-opt {
   background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
   border-radius: 12px; padding: 10px 12px; color: #e2eee6; cursor: pointer; text-align: left;
@@ -382,17 +385,17 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   white-space: nowrap; pointer-events: none; z-index: 2;
 }
 .mirror-rear {
-  top: 158px; left: 50%; transform: translateX(-50%);
-  width: 192px; height: 58px;
-  border-radius: 6px;
+  top: 150px; left: 50%; transform: translateX(-50%);
+  width: 268px; height: 82px;
+  border-radius: 8px;
 }
 .mirror-side {
-  top: 38vh;
-  width: 146px; height: 90px;
-  border-radius: 9px;
+  top: 34vh;
+  width: 210px; height: 132px;
+  border-radius: 10px;
 }
-.mirror-side.left { left: 2.8vw; }
-.mirror-side.right { right: 2.8vw; }
+.mirror-side.left { left: 2.2vw; }
+.mirror-side.right { right: 2.2vw; }
 .rev-guides {
   position: absolute; inset: 0;
   opacity: 0; transition: opacity 0.2s ease;
@@ -406,7 +409,7 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   #steer-hud { display: none; }
   #minimap { width: 112px; height: 112px; }
   .badge-sub { display: none; }
-  .mirror-side { width: 104px; height: 66px; top: 34vh; }
-  .mirror-rear { width: 134px; height: 44px; top: 12vh; }
+  .mirror-side { width: 136px; height: 86px; top: 32vh; }
+  .mirror-rear { width: 176px; height: 56px; top: 12vh; }
   #howto { width: 220px; bottom: 168px; font-size: 11px; }
 }

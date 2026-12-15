@@ -503,7 +503,8 @@ function place(v) {
     }
     out.art = { y: P.art.y, z, w: P.art.w, h: P.art.h };
   }
-  out.w = P.w ?? Math.min(0.54, Math.max(0.4, v.w * 0.29));
+  // Real Pakistani car plates are ~0.35 m wide; anything near half a metre reads like a billboard.
+  out.w = P.w ?? Math.min(0.4, Math.max(0.32, v.w * 0.22));
   return out;
 }
 

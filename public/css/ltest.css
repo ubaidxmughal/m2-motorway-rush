@@ -256,6 +256,48 @@ html, body {
   font-size: 12px; line-height: 1.55; color: #c7dfd0;
 }
 .rules-box b { color: #ffd766; }
+.rules-box ol, #howto ol { margin: 8px 0 0; padding-left: 18px; }
+.rules-box li + li, #howto li + li { margin-top: 6px; }
+
+/* How to pass, kept on screen while driving */
+#howto {
+  position: fixed; left: 16px; bottom: 210px; width: 300px; z-index: 20;
+  background: rgba(8, 18, 13, 0.88);
+  border: 1px solid rgba(255, 215, 102, 0.35);
+  border-radius: 14px; padding: 12px 14px;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.4);
+  font-size: 12.5px; line-height: 1.45; color: #d5e8dc;
+}
+#howto b { display: block; color: #ffd766; letter-spacing: 0.08em; font-size: 11px; text-transform: uppercase; margin-bottom: 2px; }
+#howto kbd {
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 4px; padding: 0 4px; font-size: 10px; color: #fff;
+}
+#howto li.on { color: #fff; }
+#howto li.on::marker { color: #ffd766; }
+#howto li.done { color: #86efac; }
+
+#brief-skip {
+  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+  z-index: 45; pointer-events: auto; cursor: pointer;
+  background: rgba(0,0,0,0.72); color: #fff;
+  border: 1px solid rgba(255,215,102,0.55); border-radius: 999px;
+  padding: 8px 16px; font-size: 13px; font-weight: 700; letter-spacing: 0.03em;
+}
+#brief-skip:hover { background: rgba(20, 56, 34, 0.92); }
+
+/* Examiner briefing and result shots */
+#cine { position: fixed; inset: 0; pointer-events: none; z-index: 30; display: none; }
+body.cine-on #cine { display: block; }
+body.cine-on #hud-top, body.cine-on #hud-bottom, body.cine-on #phase-banner,
+body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display: none !important; }
+#cine .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
+#cine .bar.top { top: 0; } #cine .bar.bot { bottom: 0; }
+#cine .fade { position: absolute; inset: 0; background: #000; opacity: 0; }
+#cine .sub { position: absolute; left: 50%; bottom: 14vh; transform: translateX(-50%); max-width: min(760px, 86vw); text-align: center; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; opacity: 0; transition: opacity 0.4s; font: 500 clamp(15px, 2vw, 22px)/1.35 system-ui, sans-serif; }
+#cine .sub.show { opacity: 1; }
+#cine .sub i { display: block; font: 700 11px system-ui; letter-spacing: 3px; color: #ffd166; font-style: normal; margin-bottom: 4px; }
+#cine .sub span { display: block; } #cine .sub .ur { font-size: 0.85em; opacity: 0.85; margin-top: 2px; }
 
 .actions { display: flex; gap: 10px; margin-top: 20px; }
 .btn-primary {
@@ -303,48 +345,40 @@ html, body {
 
 #load-note { font-size: 12px; color: #ffd766; margin-top: 10px; text-align: center; min-height: 16px; }
 
-/* ---- Live 3D Side & Rearview Mirrors ---- */
+/* Mirrors only from the driver's seat, at the size you actually see them */
 #mirrors-layer {
   position: fixed; inset: 0;
   pointer-events: none; z-index: 15;
+  display: none;
 }
+#mirrors-layer.cabin { display: block; }
 .mirror-frame {
   position: fixed;
-  border: 3px solid #18201c;
-  box-shadow: 0 0 0 1px rgba(255,255,255,0.22), 0 12px 30px rgba(0,0,0,0.55), inset 0 0 18px rgba(0,0,0,0.35);
+  border: 6px solid #141618;
+  box-shadow: 0 0 0 1px #3a3d42, inset 0 0 10px rgba(0,0,0,0.45);
   overflow: hidden;
-  background: transparent;
+  background: #0b0c0e;
 }
 .mirror-frame::after {
   content: '';
   position: absolute; inset: 0;
-  background: linear-gradient(135deg, rgba(255,255,255,0.12) 0%, transparent 45%, rgba(0,0,0,0.12) 100%);
+  background: linear-gradient(160deg, rgba(255,255,255,0.16) 0%, transparent 38%, rgba(0,0,0,0.18) 100%);
   pointer-events: none;
 }
-.mirror-tag {
-  position: absolute; bottom: 5px; left: 8px;
-  font-size: 9px; font-weight: 800; letter-spacing: 0.1em;
-  color: rgba(255,255,255,0.85);
-  background: rgba(0,0,0,0.52);
-  padding: 2px 6px; border-radius: 4px;
-}
+.mirror-tag { display: none; }
 .mirror-rear {
-  top: 132px; left: 50%; transform: translateX(-50%);
-  width: 240px; height: 76px;
-  border-radius: 14px 14px 18px 18px;
+  top: 13vh; left: 50%; transform: translateX(-50%);
+  width: 168px; height: 52px;
+  border-radius: 5px;
+  border-width: 5px;
 }
 .mirror-side {
-  top: 50%; transform: translateY(-50%);
-  width: 190px; height: 118px;
+  top: 38vh;
+  width: 132px; height: 82px;
+  border-radius: 8px;
 }
-.mirror-side.left {
-  left: 16px;
-  border-radius: 22px 12px 14px 26px;
-}
-.mirror-side.right {
-  right: 16px;
-  border-radius: 12px 22px 26px 14px;
-}
+.mirror-side.left { left: 3.5vw; }
+.mirror-side.right { right: 3.5vw; }
 .rev-guides {
   position: absolute; inset: 0;
   opacity: 0; transition: opacity 0.2s ease;
@@ -358,6 +392,7 @@ html, body {
   #steer-hud { display: none; }
   #minimap { width: 112px; height: 112px; }
   .badge-sub { display: none; }
-  .mirror-side { width: 120px; height: 78px; }
-  .mirror-rear { width: 160px; height: 54px; top: 124px; }
+  .mirror-side { width: 96px; height: 62px; top: 34vh; }
+  .mirror-rear { width: 120px; height: 40px; top: 12vh; }
+  #howto { width: 220px; bottom: 168px; font-size: 11px; }
 }

@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { loadModels, loadHd } from './models.js';
 import { makeVehicle, paintVehicle, getModel } from './vehicles.js';
 import { rollWheels } from './wheels.js';
+import { film, shot } from './cine.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // ---- DOM refs ----
 const canvas = document.getElementById('game');
@@ -28,6 +31,10 @@ const mirrorLeftEl = document.getElementById('mirror-left');
 const mirrorRightEl = document.getElementById('mirror-right');
 const mirrorCenterEl = document.getElementById('mirror-center');
 const btnMirrors = document.getElementById('btn-mirrors');
+const briefSkip = document.getElementById('brief-skip');
+const howto = document.getElementById('howto');
+const how1 = document.getElementById('how-1');
+const how2 = document.getElementById('how-2');
 
 // ---- Car specs ----
 const CAR_META = {
@@ -45,9 +52,9 @@ const DIFFS = {
 };
 
 const CAM_MODES = [
+  { id: 'cabin', label: 'IN CAR' },
   { id: 'chase', label: 'CHASE CAM' },
-  { id: 'hood',  label: 'DRIVER / HOOD' },
-  { id: 'curb',  label: 'SIDE MIRROR' },
+  { id: 'hood',  label: 'BONNET' },
   { id: 'top',   label: 'TOP-DOWN' },
 ];
 
@@ -131,13 +138,16 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8ec5e8);
 scene.fog = new THREE.Fog(0x8ec5e8, 55, 160);
 
-const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 250);
-camera.position.set(0, 6, 16);
+const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 250);
+camera.position.set(0, 1.2, 8);
+camera.layers.enable(1);
+camera.layers.enable(2);
 
-// Dedicated 3D cameras for Left Side Mirror, Right Side Mirror, and Center Rearview Mirror
-const camLeftMirror = new THREE.PerspectiveCamera(58, 190 / 118, 0.12, 120);
-const camRightMirror = new THREE.PerspectiveCamera(58, 190 / 118, 0.12, 120);
-const camRearMirror = new THREE.PerspectiveCamera(52, 240 / 76, 0.15, 120);
+// Side mirrors are the size of a real mirror seen from the seat. Rearview is wider and shorter.
+const camLeftMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 80);
+const camRightMirror = new THREE.PerspectiveCamera(64, 132 / 82, 0.08, 80);
+const camRearMirror = new THREE.PerspectiveCamera(48, 168 / 52, 0.1, 70);
+for (const c of [camLeftMirror, camRightMirror, camRearMirror]) c.layers.enable(2);
 
 // Sun & sky lighting
 const hemi = new THREE.HemisphereLight(0xdff2ff, 0x3b4d38, 0.85);
@@ -154,6 +164,7 @@ sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
 sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
 sun.shadow.bias = -0.0005;
 scene.add(sun);
+for (const L of [hemi, sun]) { L.layers.enable(1); L.layers.enable(2); }
 
 // ---- Procedural Textures ----
 function makeAsphaltTex() {
@@ -186,13 +197,13 @@ function makeSignTex() {
   g.fillStyle = '#ffffff';
   g.font = '900 54px sans-serif';
   g.textAlign = 'center';
-  g.fillText('PAKISTAN TRAFFIC POLICE', 512, 95);
+  g.fillText('KHIDMAT CENTER', 512, 88);
   g.fillStyle = '#ffd766';
-  g.font = '700 36px sans-serif';
-  g.fillText('L-SHAPE DRIVING LICENSE TEST CENTER', 512, 155);
+  g.font = '700 40px sans-serif';
+  g.fillText('DRIVING LICENSE TEST', 512, 148);
   g.fillStyle = '#d1fae5';
-  g.font = '600 28px sans-serif';
-  g.fillText('DLIMS · PRACTICAL EXAM GROUND', 512, 208);
+  g.font = '600 30px sans-serif';
+  g.fillText('خدمت سینٹر  ·  DLIMS', 512, 204);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -226,6 +237,91 @@ function makeFlagTex() {
 }
 
 // ---- Environment (Ground, Walls, Booth, Flag, Trees) ----
+function counterTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f4f1e8';
+  g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#01411c';
+  g.font = '800 42px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('TEST OFFICE  ·  کاؤنٹر', 256, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildKhidmat() {
+  const b = new THREE.Group();
+  b.position.set(-16.4, 0, -0.5);
+  const wall = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.86 });
+  const green = new THREE.MeshStandardMaterial({ color: 0x01411c, roughness: 0.55 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xb7d4e4, roughness: 0.08, metalness: 0.35 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 0.9 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b3a1f, roughness: 0.72 });
+
+  const block = new THREE.Mesh(new THREE.BoxGeometry(7.4, 3.5, 16.5), wall);
+  block.position.y = 1.75;
+  block.castShadow = block.receiveShadow = true;
+  b.add(block);
+
+  const band = new THREE.Mesh(new THREE.BoxGeometry(7.55, 0.55, 16.7), green);
+  band.position.y = 3.35;
+  b.add(band);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.22, 17.2), green);
+  roof.position.y = 3.78;
+  roof.castShadow = true;
+  b.add(roof);
+
+  for (let i = 0; i < 4; i++) {
+    const z = -5.6 + i * 2.8;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.2, 1.9), glassMat);
+    win.position.set(3.72, 1.85, z);
+    b.add(win);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 2.05), stone);
+    sill.position.set(3.78, 1.18, z);
+    b.add(sill);
+  }
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.25, 1.5), wood);
+  door.position.set(3.74, 1.12, 6.4);
+  b.add(door);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 3.4), green);
+  canopy.position.set(4.9, 2.55, 6.4);
+  canopy.castShadow = true;
+  b.add(canopy);
+  const postMat = new THREE.MeshStandardMaterial({ color: 0xd9dee3, metalness: 0.6, roughness: 0.35 });
+  for (const s of [-1.2, 1.2]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 8), postMat);
+    post.position.set(5.9, 1.25, 6.4 + s);
+    b.add(post);
+  }
+
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.2, 2.15),
+    new THREE.MeshStandardMaterial({ map: makeSignTex(), roughness: 0.4 })
+  );
+  sign.position.set(3.85, 4.85, -1.2);
+  sign.rotation.y = Math.PI / 2;
+  b.add(sign);
+
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 0.8),
+    new THREE.MeshStandardMaterial({ map: counterTex(), roughness: 0.5 })
+  );
+  plate.position.set(4.15, 2.15, 6.4);
+  plate.rotation.y = Math.PI / 2;
+  b.add(plate);
+
+  const step = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.16, 2.2), stone);
+  step.position.set(4.4, 0.08, 6.4);
+  step.receiveShadow = true;
+  b.add(step);
+  scene.add(b);
+}
+
 function buildEnvironment() {
   // Grass surround
   const grass = new THREE.Mesh(
@@ -264,48 +360,14 @@ function buildEnvironment() {
     scene.add(m);
   }
 
-  // Traffic Police Examiner Booth & Signboard
-  const booth = new THREE.Group();
-  booth.position.set(-10.5, 0, -4);
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(4.2, 3.0, 5.5),
-    new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7 })
-  );
-  cabin.position.y = 1.5;
-  cabin.castShadow = cabin.receiveShadow = true;
-  booth.add(cabin);
+  buildKhidmat();
 
-  const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(5.6, 0.3, 6.8),
-    new THREE.MeshStandardMaterial({ color: 0x01411c, roughness: 0.6 })
-  );
-  roof.position.y = 3.15;
-  roof.castShadow = true;
-  booth.add(roof);
-
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.2, 1.8),
-    new THREE.MeshStandardMaterial({ map: makeSignTex(), roughness: 0.4 })
-  );
-  sign.position.set(0, 4.2, 0);
-  sign.rotation.y = Math.PI / 2;
-  booth.add(sign);
-
-  // Glass window facing track
-  const win = new THREE.Mesh(
-    new THREE.BoxGeometry(0.1, 1.2, 3.4),
-    new THREE.MeshStandardMaterial({ color: 0x1e3a4c, roughness: 0.15, metalness: 0.6 })
-  );
-  win.position.set(2.12, 1.75, 0);
-  booth.add(win);
-  scene.add(booth);
-
-  // Pakistan Flagpole
+  // Pakistan Flagpole in front of the Khidmat Center
   const pole = new THREE.Mesh(
     new THREE.CylinderGeometry(0.06, 0.08, 8.5, 12),
     new THREE.MeshStandardMaterial({ color: 0xd9dee3, metalness: 0.7, roughness: 0.3 })
   );
-  pole.position.set(-10.5, 4.25, -10.5);
+  pole.position.set(-11.2, 4.25, -8.6);
   pole.castShadow = true;
   scene.add(pole);
 
@@ -313,7 +375,7 @@ function buildEnvironment() {
     new THREE.PlaneGeometry(2.6, 1.65, 12, 6),
     new THREE.MeshStandardMaterial({ map: makeFlagTex(), side: THREE.DoubleSide, roughness: 0.6 })
   );
-  flagMesh.position.set(-9.18, 7.6, -10.5);
+  flagMesh.position.set(-9.9, 7.6, -8.6);
   scene.add(flagMesh);
 
   // Trees around perimeter
@@ -321,7 +383,7 @@ function buildEnvironment() {
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5e2e, roughness: 0.85 });
   const treeCoords = [
     [-18, -18], [-8, -19], [6, -19], [19, -19], [28, -14],
-    [28, 4], [28, 17], [-18, 16], [-18, 2], [14, 18],
+    [28, 4], [28, 17], [-18, 16], [-6, 18], [14, 18],
   ];
   for (const [tx, tz] of treeCoords) {
     const t = new THREE.Group();
@@ -336,39 +398,74 @@ function buildEnvironment() {
 }
 
 // ---- L-Shape Track & Cones ----
-function makeConeMesh() {
+let coneTemplate = null;
+let barrierTemplate = null;
+let coneRadius = 0.14;
+
+function fitProp(scene, opts) {
+  const inner = scene;
+  inner.traverse((o) => {
+    if (o.isMesh) o.castShadow = o.receiveShadow = true;
+  });
+  let box = new THREE.Box3().setFromObject(inner);
+  let size = box.getSize(new THREE.Vector3());
+  const k = opts.h ? opts.h / Math.max(size.y, 1e-4) : opts.len / Math.max(size.x, size.z, 1e-4);
+  inner.scale.setScalar(k);
+  if (opts.alongX && size.z > size.x) inner.rotation.y += Math.PI / 2;
+  inner.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(inner);
+  const c = box.getCenter(new THREE.Vector3());
+  inner.position.set(-c.x, -box.min.y, -c.z);
+  const root = new THREE.Group();
+  root.add(inner);
+  size = box.getSize(new THREE.Vector3());
+  root.userData.radius = Math.max(size.x, size.z) * 0.42;
+  return root;
+}
+
+function makeFallbackCone() {
   const g = new THREE.Group();
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.05, 0.42),
+    new THREE.BoxGeometry(0.36, 0.04, 0.36),
     new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.8 })
   );
-  base.position.y = 0.025;
+  base.position.y = 0.02;
   const cone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.16, 0.68, 12),
-    new THREE.MeshStandardMaterial({ color: 0xff4d1a, roughness: 0.45 })
+    new THREE.ConeGeometry(0.15, 0.7, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 })
   );
-  cone.position.y = 0.36;
+  cone.position.y = 0.38;
   cone.castShadow = true;
   const stripe = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.085, 0.115, 0.15, 12),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0x222222 })
+    new THREE.CylinderGeometry(0.07, 0.1, 0.12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
   );
   stripe.position.y = 0.42;
-  // Tall red-white vertical test pole sticking out of cone (classic Pakistan L-test!)
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.02, 0.02, 1.35, 8),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 })
-  );
-  pole.position.y = 0.72;
-  pole.castShadow = true;
-  const tip = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.022, 0.022, 0.25, 8),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
-  );
-  tip.position.y = 1.28;
-
-  g.add(base, cone, stripe, pole, tip);
+  g.add(base, cone, stripe);
   return g;
+}
+
+function makeConeMesh() {
+  if (!coneTemplate) return makeFallbackCone();
+  const g = coneTemplate.clone(true);
+  g.traverse((o) => {
+    if (o.isMesh) o.castShadow = o.receiveShadow = true;
+  });
+  return g;
+}
+
+async function loadTrackProps() {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [cone, bar] = await Promise.all([
+    loader.loadAsync('/models/places/traffic_cone.glb').catch(() => null),
+    loader.loadAsync('/models/places/jersey_barrier.glb').catch(() => null),
+  ]);
+  if (cone) {
+    coneTemplate = fitProp(cone.scene, { h: 0.75 });
+    coneRadius = THREE.MathUtils.clamp(coneTemplate.userData.radius || 0.16, 0.11, 0.2);
+  }
+  if (bar) barrierTemplate = fitProp(bar.scene, { len: 2.45, alongX: true });
+  if (!running && !brief && !outro && !stageCine) buildTrack();
 }
 
 function addLine(parent, x1, z1, x2, z2, color = 0xfacc15, width = 0.12) {
@@ -382,6 +479,56 @@ function addLine(parent, x1, z1, x2, z2, color = 0xfacc15, width = 0.12) {
   m.rotation.z = -Math.atan2(dx, dz);
   m.position.set((x1 + x2) / 2, 0.015, (z1 + z2) / 2);
   parent.add(m);
+}
+
+function addDashes(x1, z1, x2, z2) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const dist = Math.hypot(dx, dz) || 1;
+  const step = 1.7;
+  const n = Math.floor(dist / step);
+  for (let i = 0; i < n; i++) {
+    const t0 = (i * step + 0.35) / dist;
+    const t1 = Math.min(0.98, (i * step + 1.05) / dist);
+    addLine(trackGroup, x1 + dx * t0, z1 + dz * t0, x1 + dx * t1, z1 + dz * t1, 0xffffff, 0.08);
+  }
+}
+
+function layLabel(text, x, z, yaw, color) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = color;
+  g.font = '900 108px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 256, 84);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 1.05),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+  );
+  m.rotation.order = 'YXZ';
+  m.rotation.y = yaw;
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, 0.025, z);
+  trackGroup.add(m);
+}
+
+function placeBarriers(x1, z1, x2, z2) {
+  if (!barrierTemplate) return;
+  const dx = x2 - x1, dz = z2 - z1;
+  const dist = Math.hypot(dx, dz);
+  const n = Math.max(1, Math.round(dist / 2.6));
+  const yaw = Math.atan2(-dz, dx);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const m = barrierTemplate.clone(true);
+    m.position.set(x1 + dx * t, 0, z1 + dz * t);
+    m.rotation.y = yaw;
+    trackGroup.add(m);
+  }
 }
 
 function addZone(parent, x1, z1, x2, z2, color) {
@@ -418,6 +565,15 @@ function buildTrack() {
   addLine(trackGroup, hw, zStart, hw, zInner);         // Inner vertical wall
   addLine(trackGroup, hw, zInner, xEnd, zInner);       // Inner horizontal wall
   addLine(trackGroup, -hw, zStart, hw, zStart, 0xffffff, 0.14); // Start line
+  addDashes(0, zStart - 0.4, 0, zInner + 0.4);
+  addDashes(hw + 0.6, (zTop + zInner) / 2, xEnd - 0.5, (zTop + zInner) / 2);
+  layLabel('START', 0, 7.5, 0, '#bbf7d0');
+  layLabel('END', 11.2, (zTop + zInner) / 2, -Math.PI / 2, '#bfdbfe');
+
+  // Real concrete barriers just outside the cone lines
+  placeBarriers(-hw - 1.85, zStart, -hw - 1.85, zTop - 1.2);
+  placeBarriers(-hw - 1.85, zTop - 1.85, xEnd + 1.6, zTop - 1.85);
+  placeBarriers(xEnd + 1.85, zTop, xEnd + 1.85, zInner);
 
   // Place cones along all segments
   const addConeRow = (x1, z1, x2, z2, step = 1.85) => {
@@ -431,7 +587,7 @@ function buildTrack() {
       const mesh = makeConeMesh();
       mesh.position.set(cx, 0, cz);
       trackGroup.add(mesh);
-      cones.push({ x: cx, z: cz, ox: cx, oz: cz, mesh, hit: false, vx: 0, vz: 0, tilt: 0, rotAxis: new THREE.Vector3(1, 0, 0) });
+      cones.push({ x: cx, z: cz, ox: cx, oz: cz, r: coneRadius, mesh, hit: false, vx: 0, vz: 0, tilt: 0, rotAxis: new THREE.Vector3(1, 0, 0) });
     }
   };
 
@@ -476,14 +632,88 @@ async function spawnCar() {
   car.l = v.l;
   car.h = v.h;
   scene.add(v.root);
+  setLayer(v.model, 2);
+  if (v.shadow) setLayer(v.shadow, 2);
+  buildCabin(v);
   resetCarPose();
+}
+
+let cabin = null;
+let steerSpin = null;
+
+function setLayer(obj, layer) {
+  if (!obj) return;
+  obj.layers.set(layer);
+  obj.traverse((o) => o.layers.set(layer));
+}
+
+function buildCabin(v) {
+  const w = v.w, l = v.l;
+  const g = new THREE.Group();
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.74 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x2c2f34, roughness: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.4 });
+  const leather = new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 0.92 });
+  const paint = new THREE.MeshStandardMaterial({ color: selectedColor, roughness: 0.32, metalness: 0.22 });
+
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 0.2, 0.38), dashMat);
+  dash.position.set(0, 0.76, -l * 0.26);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.05, 0.5), dark);
+  pad.position.set(0, 0.88, -l * 0.2);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, 0.05, l * 0.32), paint);
+  hood.position.set(0, 0.7, -l * 0.42);
+  g.add(dash, pad, hood);
+
+  for (const s of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.08), dark);
+    pillar.position.set(s * w * 0.46, 1.1, -l * 0.2);
+    pillar.rotation.x = -0.28;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.65), trim);
+    door.position.set(s * w * 0.48, 0.82, 0.02);
+    g.add(pillar, door);
+  }
+  const header = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.07, 0.14), dark);
+  header.position.set(0, 1.32, -l * 0.16);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.06, 0.5), dark);
+  roof.position.set(0, 1.38, 0.05);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), leather);
+  seat.position.set(w * 0.15, 0.82, l * 0.16);
+  seat.rotation.x = -0.18;
+  g.add(header, roof, seat);
+
+  const wheel = new THREE.Group();
+  wheel.position.set(w * 0.15, 0.9, -l * 0.14);
+  wheel.rotation.x = 0.48;
+  const spin = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.016, 8, 22), dark);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 12), trim);
+  hub.rotation.x = Math.PI / 2;
+  spin.add(rim, hub);
+  for (let i = 0; i < 3; i++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.13, 0.01), trim);
+    spoke.rotation.z = i * (Math.PI * 2 / 3);
+    spin.add(spoke);
+  }
+  wheel.add(spin);
+  g.add(wheel);
+
+  g.position.y = -v.h / 2;
+  setLayer(g, 1);
+  v.pivot.add(g);
+  cabin = g;
+  cabin.userData.paint = paint;
+  steerSpin = spin;
+}
+
+function paintCabin() {
+  cabin?.userData.paint?.color.set(selectedColor);
 }
 
 function spawnWaitingCars() {
   const parked = [
-    { type: 'corolla', color: '#e5e7eb', x: -13.5, z: 6.5, yaw: Math.PI * 0.5 },
-    { type: 'alto',    color: '#9ca3af', x: -13.5, z: 10.2, yaw: Math.PI * 0.5 },
-    { type: 'civic',   color: '#1e293b', x: -13.5, z: 13.8, yaw: Math.PI * 0.5 },
+    { type: 'corolla', color: '#e5e7eb', x: -9.2, z: 10.5, yaw: Math.PI },
+    { type: 'alto',    color: '#9ca3af', x: -9.2, z: 14.2, yaw: Math.PI },
+    { type: 'civic',   color: '#1e293b', x: -9.2, z: 17.6, yaw: Math.PI },
   ];
   for (const p of parked) {
     try {
@@ -529,11 +759,64 @@ function updateHud() {
   pillCones.classList.toggle('warn', conesHit > 0);
   pillCones.classList.toggle('ok', conesHit === 0);
   hudStage.textContent = `${stage} / 2`;
+  how1.classList.toggle('on', stage === 1);
+  how1.classList.toggle('done', stage > 1);
+  how2.classList.toggle('on', stage === 2);
+  how2.classList.toggle('done', false);
   speedVal.textContent = Math.round(Math.abs(car.speed) * 3.6);
   steerSvg.style.transform = `rotate(${-car.steer * 220}deg)`;
 }
 
+let brief = null;
+let outro = null;
+let stageCine = null;
+
+const BRIEF_LINES = [
+  [0, 'This is the L-shape test. Drive it forward, then reverse the same path back.', 'یہ ایل شیپ ٹیسٹ ہے۔ پہلے آگے جائیں، پھر اسی راستے ریورس۔'],
+  [3.6, 'You start here in Drive. To pass, the whole car must stop inside this green box at the end.', 'شروع ڈی میں ہوتا ہے۔ پاس کے لیے آخر میں پوری گاڑی اس سبز باکس میں رُکے۔'],
+  [7.4, 'Drive forward slowly and stay off the cones. Stop with every corner of the car inside the blue box.', 'آہستہ آگے جائیں، کون سے دور رہیں۔ نیلے باکس میں گاڑی کے چاروں کونے رُکیں۔'],
+  [11.4, 'Then press E for Reverse and bring the car back down the L.', 'پھر ای دبا کر ریورس میں گاڑی اسی ایل پر واپس لائیں۔'],
+  [14.8, 'Touch even one cone and you fail. Use the mirrors on the way back.', 'ایک کون بھی لگا تو فیل۔ واپسی پر آئینے دیکھیں۔'],
+  [17.6, 'W to go, A and D to steer. Stop fully inside each box.', 'ڈبلیو سے چلیں، اے اور ڈی سے موڑیں۔ ہر باکس میں مکمل رُکیں۔'],
+];
+
+function endFilm() {
+  film.off();
+  briefSkip.classList.add('hidden');
+}
+
+function applyCamMode() {
+  const cabinOn = CAM_MODES[camIdx].id === 'cabin';
+  camera.fov = cabinOn ? 72 : 48;
+  camera.near = cabinOn ? 0.05 : 0.12;
+  camera.layers.enable(0);
+  if (cabinOn) { camera.layers.enable(1); camera.layers.disable(2); }
+  else { camera.layers.disable(1); camera.layers.enable(2); }
+  if (cabin) cabin.visible = cabinOn;
+  camera.updateProjectionMatrix();
+  mirrorsLayer.classList.toggle('cabin', cabinOn);
+}
+
+function cineView() {
+  camera.layers.enable(0);
+  camera.layers.enable(2);
+  camera.layers.disable(1);
+  if (cabin) cabin.visible = false;
+  camera.near = 0.12;
+  camera.updateProjectionMatrix();
+  mirrorsLayer.classList.remove('cabin');
+}
+
+function restoreDriveCam() {
+  applyCamMode();
+}
+
 function resetTest() {
+  outro = null;
+  startBriefing();
+}
+
+function startBriefing() {
   buildTrack();
   resetCarPose();
   elapsed = 0;
@@ -542,37 +825,189 @@ function resetTest() {
   testFinished = false;
   pendingFailTimer = 0;
   pendingFailReason = '';
-  running = true;
-  phaseBanner.className = '';
-  phaseText.textContent = 'Stage 1: Drive FORWARD and stop with the WHOLE car inside the blue END BOX. One cone = fail.';
+  stageCine = null;
+  running = false;
   resultOverlay.classList.add('hidden');
   startOverlay.classList.add('hidden');
+  howto.classList.add('hidden');
+  phaseBanner.className = '';
+  phaseText.textContent = 'Watch how to pass. Space skips the briefing.';
+  brief = { t: 0, line: -1 };
+  cineView();
+  film.on();
+  film.fade(1);
+  requestAnimationFrame(() => film.fade(0, 0.55));
+  briefSkip.classList.remove('hidden');
   updateHud();
 }
 
+function beginDrive() {
+  if (!brief && running) return;
+  brief = null;
+  endFilm();
+  restoreDriveCam();
+  running = true;
+  howto.classList.remove('hidden');
+  phaseBanner.className = '';
+  phaseText.textContent = 'Stage 1: Drive FORWARD and stop with the WHOLE car inside the blue END BOX. One cone = fail.';
+  updateHud();
+}
+
+function skipBriefing() {
+  if (!brief) return;
+  beginDrive();
+}
+
+function beginStageCine() {
+  stageCine = { t: 0 };
+  playStageDone();
+  cineView();
+  film.on();
+  film.fade(0);
+  film.sub(
+    'End box. Press E for Reverse and bring the whole car back inside the green start box. One cone still fails you.',
+    'اینڈ باکس۔ ای سے ریورس، پوری گاڑی سبز باکس میں واپس۔ ایک کون پھر بھی فیل۔',
+    'EXAMINER',
+    4.8
+  );
+}
+
+function endStageCine() {
+  if (!stageCine) return;
+  stageCine = null;
+  film.off();
+  restoreDriveCam();
+  phaseBanner.className = 'reverse';
+  phaseText.textContent = 'Stage 2: Reverse (R) and stop with the WHOLE car inside the green START BOX.';
+  showToast('Now REVERSE (E). Watch the cones in the mirrors.', true);
+  updateHud();
+}
+
+function updateStageCine(dt) {
+  stageCine.t += dt;
+  const t = stageCine.t;
+  const k = Math.min(1, t / 4.2);
+  const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
+  const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+  const fov = shot(
+    camera, t,
+    [car.x + rx * 3.4 - fx * (1.2 + k * 2), 2.2 + k * 0.5, car.z + rz * 3.4 - fz * (1.2 + k * 2)],
+    [car.x - fx * (2 + k * 9), 0.5, car.z - fz * (2 + k * 9)],
+    40, 0.4
+  );
+  if (camera.fov !== fov) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  if (t > 4.6) endStageCine();
+}
+
+function innerCone() {
+  const hw = trackW / 2;
+  const zInner = -11 + trackW;
+  let best = null, bd = 1e9;
+  for (const c of cones) {
+    const d = (c.x - hw) ** 2 + (c.z - zInner) ** 2;
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best || { x: hw, z: zInner };
+}
+
+function updateBrief(dt) {
+  brief.t += dt;
+  const t = brief.t;
+  const hw = trackW / 2;
+  const zTop = -11;
+  const zInner = zTop + trackW;
+  for (let i = BRIEF_LINES.length - 1; i >= 0; i--) {
+    if (t >= BRIEF_LINES[i][0] && brief.line !== i) {
+      brief.line = i;
+      film.sub(BRIEF_LINES[i][1], BRIEF_LINES[i][2], 'EXAMINER', 4);
+      break;
+    }
+  }
+  let fov = 46;
+  if (t < 3.6) {
+    fov = shot(camera, t, [1, 16, 14], [3, 0, -4], 46, 0.35);
+  } else if (t < 7.4) {
+    fov = shot(camera, t, [-hw - 3.2, 2.4, 9.2], [0, 0.7, 7.2], 40, 0.45);
+  } else if (t < 11.4) {
+    const k = (t - 7.4) / 4;
+    fov = shot(camera, t, [hw + 3.2, 4.2, 5 - k * 13], [0, 0.3, 2 - k * 11], 44, 0.4);
+  } else if (t < 14.8) {
+    fov = shot(camera, t, [9.2, 3.4, zInner + 3.4], [12, 0.3, (zTop + zInner) / 2], 40, 0.4);
+  } else if (t < 17.6) {
+    const c = innerCone();
+    fov = shot(camera, t, [c.x + 1.8, 1.15, c.z + 1.5], [c.x, 0.45, c.z], 36, 0.55);
+  } else {
+    fov = shot(camera, t, [0.4, 2.5, 13.2], [0, 0.8, 7.2], 44, 0.3);
+  }
+  if (camera.fov !== fov) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  if (t > 20.2) skipBriefing();
+}
+
 function finishTest(passed, reason) {
+  if (testFinished) return;
   testFinished = true;
   running = false;
-  const resTitle = document.getElementById('res-title');
-  const resSub = document.getElementById('res-sub');
-  const resPill = document.getElementById('res-pill');
-  const resStamp = document.getElementById('res-stamp');
-  const licCard = document.getElementById('license-card');
+  brief = null;
+  howto.classList.add('hidden');
+  briefSkip.classList.add('hidden');
+  fillResult(passed, reason);
+  outro = { t: 0, passed, shown: false };
+  cineView();
+  film.on();
+  film.fade(0);
+  if (passed) {
+    playPass();
+    film.sub('Passed. The whole car stopped in both boxes, and you touched no cones.', 'پاس۔ دونوں باکس میں پوری گاڑی رُکی، کوئی کون نہیں لگا۔', 'EXAMINER', 4.2);
+  } else {
+    playFail();
+    film.sub('Failed. One cone is enough. Keep the whole car off every cone.', 'فیل۔ ایک کون کافی ہے۔ گاڑی کسی کون سے نہ لگے۔', 'EXAMINER', 4.2);
+  }
+}
 
-  resTitle.textContent = passed ? 'Driving License Approved!' : 'Test Failed — Try Again';
-  resSub.textContent = reason;
-  resPill.textContent = passed ? 'PASSED' : 'FAILED';
-  resStamp.textContent = passed ? 'APPROVED' : 'DISQUALIFIED';
-  licCard.classList.toggle('fail', !passed);
-
+function fillResult(passed, reason) {
+  document.getElementById('res-title').textContent = passed ? 'Driving License Approved!' : 'Test Failed — Try Again';
+  document.getElementById('res-sub').textContent = reason;
+  document.getElementById('res-pill').textContent = passed ? 'PASSED' : 'FAILED';
+  document.getElementById('res-stamp').textContent = passed ? 'APPROVED' : 'DISQUALIFIED';
+  document.getElementById('license-card').classList.toggle('fail', !passed);
   const m = Math.floor(elapsed / 60);
   const s = (elapsed % 60).toFixed(1).padStart(4, '0');
   document.getElementById('res-time').textContent = `${m}:${s}`;
   document.getElementById('res-cones').textContent = String(conesHit);
   document.getElementById('res-car').textContent = CAR_META[selectedCar].name;
+}
 
-  if (passed) playPass(); else playFail();
-  resultOverlay.classList.remove('hidden');
+function updateOutro(dt) {
+  outro.t += dt;
+  const k = Math.min(1, outro.t / 3.2);
+  let fov = 42;
+  if (outro.passed) {
+    fov = shot(camera, outro.t, [car.x + 7 - k * 2, 2.4 + k * 2.4, car.z + 8], [car.x, 0.8, car.z], 42, 0.4);
+  } else {
+    const c = cones.find((x) => x.hit) || { x: car.x, z: car.z };
+    fov = shot(camera, outro.t, [c.x + 2.2, 1.35, c.z + 2.4], [c.x, 0.4, c.z], 36, 0.6);
+  }
+  if (camera.fov !== fov) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  if (outro.t > 3.5 && !outro.shown) {
+    outro.shown = true;
+    film.fade(1, 0.4);
+    setTimeout(() => {
+      if (!outro) return;
+      endFilm();
+      restoreDriveCam();
+      resultOverlay.classList.remove('hidden');
+      outro = null;
+    }, 420);
+  }
 }
 
 // ---- Physics & Collision ----
@@ -656,8 +1091,6 @@ function stepPhysics(dt) {
   const halfW = car.w * 0.47;
   const halfL = car.l * 0.48;
   const corner = Math.min(0.38, halfW * 0.42, halfL * 0.28);
-  const CONE_R = 0.11;
-  const touch = corner + CONE_R;
 
   for (const c of cones) {
     if (c.hit) {
@@ -680,6 +1113,7 @@ function stepPhysics(dt) {
     const penX = lx - ix;
     const penZ = lz - iz;
     const dist = Math.hypot(penX, penZ);
+    const touch = corner + (c.r || coneRadius);
     // Grazing contact only counts while the car is moving. A deep overlap always counts.
     const deep = dist < touch - 0.08;
     const grazing = dist < touch - 0.03 && Math.abs(car.speed) > 0.35;
@@ -733,12 +1167,9 @@ function stepPhysics(dt) {
 
   if (stage === 1) {
     const inEnd = carInside(8.15, zTop + 0.2, 14.25, zInner - 0.2);
-    if (inEnd && stopped && car.gear === 'D') {
+    if (inEnd && stopped && car.gear === 'D' && !stageCine) {
       stage = 2;
-      playStageDone();
-      showToast('Stopped in the END BOX. Shift to REVERSE (R).', true);
-      phaseBanner.className = 'reverse';
-      phaseText.textContent = 'Stage 2: Reverse (R) and stop with the WHOLE car inside the green START BOX.';
+      beginStageCine();
     }
   } else if (stage === 2) {
     const inStart = carInside(-hw + 0.2, 4.35, hw - 0.2, 10.45);
@@ -768,29 +1199,43 @@ function carInside(x1, z1, x2, z2) {
 // ---- Camera ----
 const camTarget = new THREE.Vector3();
 const camGoal = new THREE.Vector3();
+function carPoint(lx, ly, lz) {
+  const rightX = Math.cos(car.yaw), rightZ = -Math.sin(car.yaw);
+  const backX = Math.sin(car.yaw), backZ = Math.cos(car.yaw);
+  return new THREE.Vector3(
+    car.x + rightX * lx + backX * lz,
+    ly,
+    car.z + rightZ * lx + backZ * lz
+  );
+}
+
 function updateCamera(dt) {
   const mode = CAM_MODES[camIdx].id;
   const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
   const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+  const locked = mode === 'cabin' || mode === 'hood';
 
-  if (mode === 'chase') {
-    const back = car.gear === 'R' ? -7.2 : 6.6;
-    camGoal.set(car.x - fx * back, 3.1, car.z - fz * back);
-    camTarget.set(car.x + fx * (car.gear === 'R' ? -2 : 2.5), 0.9, car.z + fz * (car.gear === 'R' ? -2 : 2.5));
+  if (mode === 'cabin') {
+    // Right-hand drive, eye just behind the wheel, looking down the lane.
+    camGoal.copy(carPoint(car.w * 0.15, Math.min(1.18, car.h * 0.78), car.l * 0.04));
+    camTarget.copy(carPoint(0.02, Math.min(1.08, car.h * 0.7), -7.5));
+  } else if (mode === 'chase') {
+    const back = car.gear === 'R' ? -8.2 : 7.6;
+    const lift = car.gear === 'R' ? 2.5 : 2.7;
+    camGoal.set(car.x - fx * back + rx * 0.8, lift, car.z - fz * back + rz * 0.8);
+    camTarget.set(car.x + fx * (car.gear === 'R' ? -3.5 : 4.2), 0.85, car.z + fz * (car.gear === 'R' ? -3.5 : 4.2));
   } else if (mode === 'hood') {
-    camGoal.set(car.x + fx * 0.25 + rx * 0.35, 1.32, car.z + fz * 0.25 + rz * 0.35);
-    camTarget.set(car.x + fx * 10, 1.0, car.z + fz * 10);
-  } else if (mode === 'curb') {
-    camGoal.set(car.x + rx * 2.1 - fx * 3.2, 1.45, car.z + rz * 2.1 - fz * 3.2);
-    camTarget.set(car.x + fx * 1.5, 0.5, car.z + fz * 1.5);
+    camGoal.copy(carPoint(0, 1.05, -car.l * 0.42));
+    camTarget.copy(carPoint(0, 0.85, -car.l * 0.42 - 12));
   } else {
-    camGoal.set(car.x + 2, 22, car.z + 3);
-    camTarget.set(car.x, 0, car.z);
+    camGoal.set(car.x + 1.5, 24, car.z + 2);
+    camTarget.set(car.x, 0, car.z - 2);
   }
 
-  const lerp = mode === 'hood' ? 1 : Math.min(1, 7.5 * dt);
+  const lerp = locked ? 1 : 1 - Math.exp(-8 * dt);
   camera.position.lerp(camGoal, lerp);
   camera.lookAt(camTarget);
+  if (steerSpin) steerSpin.rotation.z = -car.steer * 2.4;
 
   // Position Left Wing Mirror, Right Wing Mirror, and Rearview Mirror cameras on the car
   const mirrorY = Math.max(0.95, car.h * 0.66);
@@ -892,6 +1337,26 @@ function drawMinimap() {
 
 // ---- UI & Input Events ----
 window.addEventListener('keydown', (e) => {
+  if (brief) {
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+      e.preventDefault();
+      skipBriefing();
+    }
+    return;
+  }
+  if (stageCine) {
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+      e.preventDefault();
+      endStageCine();
+    } else if (e.code === 'KeyE') setGear('R');
+    else if (e.code === 'KeyQ') setGear('D');
+    else if (e.code === 'KeyR') resetTest();
+    return;
+  }
+  if (outro) {
+    if (e.code === 'KeyR') resetTest();
+    return;
+  }
   keys[e.code] = true;
   if (e.code === 'KeyC') cycleCam();
   if (e.code === 'KeyM') toggleMirrors();
@@ -904,6 +1369,7 @@ window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 function cycleCam() {
   camIdx = (camIdx + 1) % CAM_MODES.length;
   camLabel.textContent = CAM_MODES[camIdx].label;
+  if (!brief && !stageCine && !outro) applyCamMode();
 }
 
 function toggleMirrors() {
@@ -916,7 +1382,17 @@ gearBtns.forEach(b => b.addEventListener('click', () => setGear(b.dataset.gear))
 btnMirrors.addEventListener('click', toggleMirrors);
 document.getElementById('btn-cam').addEventListener('click', cycleCam);
 document.getElementById('btn-reset').addEventListener('click', resetTest);
-document.getElementById('btn-menu').addEventListener('click', () => { running = false; startOverlay.classList.remove('hidden'); });
+briefSkip.addEventListener('click', skipBriefing);
+document.getElementById('btn-menu').addEventListener('click', () => {
+  running = false;
+  brief = null;
+  outro = null;
+  stageCine = null;
+  endFilm();
+  restoreDriveCam();
+  howto.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+});
 document.getElementById('btn-retry').addEventListener('click', resetTest);
 document.getElementById('btn-change').addEventListener('click', () => { resultOverlay.classList.add('hidden'); startOverlay.classList.remove('hidden'); });
 
@@ -935,6 +1411,7 @@ document.querySelectorAll('.swatch').forEach(btn => {
     btn.classList.add('active');
     selectedColor = btn.dataset.color;
     if (car.view) paintVehicle(car.view, selectedColor);
+    paintCabin();
   });
 });
 
@@ -980,13 +1457,17 @@ function animate(now) {
     pos.needsUpdate = true;
   }
 
-  if (running && !testFinished) {
-    elapsed += dt;
-    stepPhysics(dt);
-    updateHud();
+  if (brief) updateBrief(dt);
+  else if (stageCine) updateStageCine(dt);
+  else if (outro) updateOutro(dt);
+  else {
+    if (running && !testFinished) {
+      elapsed += dt;
+      stepPhysics(dt);
+      updateHud();
+    }
+    updateCamera(dt);
   }
-
-  updateCamera(dt);
   drawMinimap();
 
   // Main viewport
@@ -995,7 +1476,8 @@ function animate(now) {
   renderer.render(scene, camera);
 
   // Live 3D Side & Rearview Mirrors (when driving & enabled)
-  const showMirrors = mirrorsOn && startOverlay.classList.contains('hidden') && resultOverlay.classList.contains('hidden');
+  const inCabin = CAM_MODES[camIdx].id === 'cabin' && !brief && !stageCine && !outro;
+  const showMirrors = mirrorsOn && inCabin && startOverlay.classList.contains('hidden') && resultOverlay.classList.contains('hidden');
   mirrorsLayer.classList.toggle('hidden', !showMirrors);
   if (showMirrors) {
     renderMirrorViewport(camLeftMirror, mirrorLeftEl);
@@ -1008,6 +1490,8 @@ function animate(now) {
 // ---- Boot ----
 buildEnvironment();
 buildTrack();
+applyCamMode();
+loadTrackProps();
 requestAnimationFrame(animate);
 
 loadModels((t) => getModel(t), (done, total) => {
@@ -1017,5 +1501,5 @@ loadModels((t) => getModel(t), (done, total) => {
   await spawnCar();
   loadNote.textContent = 'Real 3D models ready! Choose your car and start the test.';
   btnStart.disabled = false;
-  btnStart.textContent = 'Start L-Shape Driving Test';
+  btnStart.textContent = 'Start · Watch How to Pass';
 });

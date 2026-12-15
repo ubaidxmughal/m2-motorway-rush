@@ -60,6 +60,16 @@
 
   <div id="toast"></div>
 
+  <button id="brief-skip" class="hidden" type="button">Skip briefing · Space</button>
+  <aside id="howto" class="hidden">
+    <b>How to pass</b>
+    <ol>
+      <li id="how-1">Drive forward in <b>D</b> (<kbd>W</kbd>). Stop with the <b>whole car</b> inside the blue end box.</li>
+      <li id="how-2">Press <b>E</b> for Reverse. Come back and stop with the <b>whole car</b> inside the green start box.</li>
+      <li>One cone = fail. <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>M</kbd> mirrors · <kbd>R</kbd> restart</li>
+    </ol>
+  </aside>
+
   <!-- Bottom HUD -->
   <div id="hud-bottom">
     <div id="minimap-wrap">
@@ -94,7 +104,7 @@
       <div id="speed-panel">
         <div id="speed-val">0</div>
         <div id="speed-unit">KM/H</div>
-        <div id="cam-label">CHASE CAM</div>
+        <div id="cam-label">IN CAR</div>
       </div>
     </div>
   </div>
@@ -143,9 +153,12 @@
       </div>
 
       <div class="rules-box">
-        <b>Traffic police rules:</b> 1) In <b>D</b>, drive through the L and stop with the <b>whole car</b> inside the blue <b>END BOX</b>.
-        2) Shift to <b>R</b> (<kbd>E</kbd> or the <b>R</b> button) and reverse back, then stop with the <b>whole car</b> inside the green <b>START BOX</b>.
-        Touching <b>even one cone</b> is a fail.
+        <b>How to pass</b>
+        <ol>
+          <li>In <b>D</b>, drive the L forward. Stop with the <b>whole car</b> inside the blue <b>END BOX</b>.</li>
+          <li>Press <b>E</b> for <b>R</b>. Reverse the same L. Stop with the <b>whole car</b> inside the green <b>START BOX</b>.</li>
+          <li>Touch <b>one cone</b> and the test is failed. A short briefing plays before you drive.</li>
+        </ol>
       </div>
 
       <div id="load-note">Loading 3D Pakistani car models...</div>

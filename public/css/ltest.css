@@ -121,7 +121,7 @@ html, body {
   font-size: 9px; font-weight: 700; letter-spacing: 0.12em;
   color: #8fb89e; text-transform: uppercase; text-align: center; margin-bottom: 4px;
 }
-#minimap { display: block; width: 156px; height: 156px; border-radius: 10px; background: #14221a; }
+#minimap { display: block; width: clamp(100px, 17vmin, 170px); height: clamp(100px, 17vmin, 170px); border-radius: 10px; background: #14221a; }
 
 /* Center Steering & Pedals */
 #steer-hud {
@@ -178,7 +178,7 @@ html, body {
   min-width: 120px; text-align: right;
   box-shadow: 0 10px 30px rgba(0,0,0,0.38);
 }
-#speed-val { font-size: 40px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+#speed-val { font-size: clamp(26px, 5.5vmin, 40px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
 #speed-unit { font-size: 11px; color: #8fb89e; font-weight: 700; letter-spacing: 0.1em; margin-top: 2px; }
 #cam-label { font-size: 10px; color: #ffd766; font-weight: 700; margin-top: 6px; letter-spacing: 0.06em; text-transform: uppercase; }
 
@@ -192,10 +192,12 @@ html, body {
 }
 .card {
   width: 100%; max-width: 580px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   background: linear-gradient(160deg, rgba(12, 30, 20, 0.96), rgba(7, 17, 12, 0.98));
   border: 1px solid rgba(255, 215, 102, 0.35);
   border-radius: 22px;
-  padding: 28px 30px;
+  padding: clamp(16px, 3.5vmin, 28px) clamp(16px, 3.8vmin, 30px);
   box-shadow: 0 24px 70px rgba(0,0,0,0.65);
 }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
@@ -423,7 +425,8 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 }
 .mirror-side {
   top: 34vh;
-  width: 210px; height: 132px;
+  width: clamp(130px, 16.5vw, 230px);
+  aspect-ratio: 210 / 132;
   border-radius: 9px;
 }
 .mirror-side.left { left: 2.2vw; }
@@ -442,9 +445,23 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 @media (max-width: 700px) {
   .car-grid { grid-template-columns: repeat(2, 1fr); }
   #steer-hud { display: none; }
-  #minimap { width: 112px; height: 112px; }
   .badge-sub { display: none; }
-  .mirror-side { width: 136px; height: 86px; top: 32vh; }
-  .mirror-rear { width: 150px; height: 54px; top: 11vh; }
+  .mirror-side { top: 32vh; }
+  .mirror-rear { width: 150px; top: 11vh; }
   #howto { width: 220px; bottom: 168px; font-size: 11px; }
+}
+
+/* Short windows (small laptops, split screens): tighten the HUD so nothing overlaps */
+@media (max-height: 720px) {
+  #hud-top { top: 8px; left: 10px; right: 10px; }
+  #hud-bottom { bottom: 10px; left: 10px; right: 10px; }
+  #phase-banner { top: 62px; padding: 6px 14px; }
+  #phase-text { font-size: 12.5px; }
+  #toast { top: 102px; font-size: 13px; }
+  .mirror-rear { top: 100px; }
+  #howto { width: 230px; bottom: 150px; font-size: 11px; }
+  .pill { min-width: 62px; padding: 5px 10px; }
+  .pill b { font-size: 15px; }
+  .icon-btn { padding: 7px 10px; font-size: 11px; }
+  .badge-sub { display: none; }
 }

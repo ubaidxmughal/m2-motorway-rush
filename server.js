@@ -67,16 +67,27 @@ const server = http.createServer((req, res) => {
     res.writeHead(403);
     return res.end();
   }
-  fs.readFile(file, (err, data) => {
-    if (err) {
+  // ETag revalidation: browsers keep the big 3D models / audio cached and get a tiny
+  // 304 instead of re-downloading megabytes on every page load (big win on LAN play too).
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain' });
       return res.end('Not found');
     }
-    res.writeHead(200, {
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const headers = {
       'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-    });
-    res.end(data);
+      'Cache-Control': 'no-cache', // always revalidate — edits show up immediately, unchanged files 304
+      ETag: etag,
+      'Last-Modified': st.mtime.toUTCString(),
+    };
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    headers['Content-Length'] = st.size;
+    res.writeHead(200, headers);
+    fs.createReadStream(file).pipe(res);
   });
 });
 

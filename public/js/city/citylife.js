@@ -335,7 +335,16 @@ export class Traffic {
     const opts = end.out.filter((o) => o.e !== e && o.e.r.c <= 7);
     const list = e.cars[c.dir];
     list.splice(list.indexOf(c), 1);
-    if (!opts.length) { c.far = true; c.s = e.len; list.push(c); return; }
+    if (!opts.length) {
+      // Dead-end street: U-turn and drive back up the same road.
+      // (Marking the car `far` here used to deadlock it: the per-frame distance check
+      // overwrote the flag, so the car just sat at the kerb for ever and the cars
+      // behind it queued up stuck too.)
+      c.dir = 1 - c.dir;
+      c.s = 0;
+      e.cars[c.dir].push(c);
+      return;
+    }
     // prefer roads of a similar class (main roads continue), avoid sharp U-turns
     const o = opts[Math.floor(this._rnd() * opts.length)];
     c.s = 0;

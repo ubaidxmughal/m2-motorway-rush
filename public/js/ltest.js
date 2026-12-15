@@ -1156,37 +1156,44 @@ function buildWingMirror(g, side, sx, shellMat, rt) {
   const blackMat = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.7, metalness: 0.1 });
   const doorX = 0.79 * sx;
 
-  // Real car mirror: ~18 x 11 cm glass on a short angled stalk at the front corner of the door
-  const headX = side * (doorX + 0.115);
+  // Real car mirror: smooth egg-shaped housing with an oval glass, on a slim stalk at the door corner
+  const headX = side * (doorX + 0.105);
   const headY = 0.99;
   const headZ = -0.86;
-
-  const arm = new THREE.Mesh(new RoundedBoxGeometry(0.095, 0.026, 0.055, 2, 0.01), blackMat);
-  arm.position.set(side * (doorX + 0.028), headY - 0.052, headZ + 0.012);
-  arm.rotation.z = side * 0.28; // leans up and out from the door skin to the mirror head
-  g.add(arm);
-
-  // Small triangular door-corner patch the arm grows out of, so it doesn't float in mid-air
-  const base = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.1, 0.09, 2, 0.008), blackMat);
-  base.position.set(side * (doorX - 0.002), headY - 0.085, headZ + 0.03);
-  g.add(base);
 
   const head = new THREE.Group();
   head.position.set(headX, headY, headZ);
   // Toe the glass in toward the driver's seat on the right
   head.rotation.y = side > 0 ? -0.3 : 0.5;
 
-  const shell = new THREE.Mesh(new RoundedBoxGeometry(0.205, 0.128, 0.085, 3, 0.034), shellMat);
-  shell.position.z = -0.04;
-  const bezel = new THREE.Mesh(new RoundedBoxGeometry(0.195, 0.118, 0.018, 2, 0.007), blackMat);
-  bezel.position.z = -0.004;
+  // Rounded body-coloured shell: a flattened ellipsoid, fuller at the back, like a Corolla housing
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 18), shellMat);
+  shell.scale.set(0.1, 0.064, 0.042);
+  shell.position.z = -0.022;
+  // Soft black oval bezel lip just proud of the shell
+  const bezel = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), blackMat);
+  bezel.scale.set(0.182, 0.112, 1);
+  bezel.position.z = 0.0045;
 
-  const glassGeo = new THREE.PlaneGeometry(0.178, 0.104);
+  // Oval mirror glass (left-right reversed like a real mirror)
+  const glassGeo = new THREE.CircleGeometry(0.5, 32);
   const uv = glassGeo.attributes.uv;
-  // A mirror shows the feed left-right reversed
   for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
   const glass = new THREE.Mesh(glassGeo, mirrorGlassMat(rt));
-  glass.position.z = 0.0075;
+  glass.scale.set(0.172, 0.104, 1);
+  glass.position.z = 0.0065;
+
+  // Slim rounded stalk from the door skin to the BACK of the housing, so it never crosses the glass
+  const stalkDir = new THREE.Vector3(side * 0.09, 0.045, -0.025);
+  const stalk = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, stalkDir.length(), 4, 10), blackMat);
+  stalk.position.set(side * (doorX + 0.05), headY - 0.035, headZ - 0.038);
+  stalk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stalkDir.clone().normalize());
+  g.add(stalk);
+  // Small rounded foot where the stalk meets the door
+  const foot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 10), blackMat);
+  foot.scale.set(0.7, 1, 1.6);
+  foot.position.set(side * doorX, headY - 0.06, headZ - 0.026);
+  g.add(foot);
 
   head.add(shell, bezel, glass);
   g.add(head);
@@ -1301,7 +1308,7 @@ function buildCabin(v) {
     left: buildWingMirror(g, -1, sx, hoodMat, mirrorTargets.left),
     right: buildWingMirror(g, 1, sx, hoodMat, mirrorTargets.right),
     rear: null,
-    sideAspect: 0.215 / 0.122,
+    sideAspect: 0.172 / 0.104,
     rearAspect: 3.4,
   };
   const mirrors = cabinMirrors;

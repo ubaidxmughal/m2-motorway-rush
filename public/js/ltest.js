@@ -1151,55 +1151,6 @@ function buildHoodMesh(g, W, L, cowlY, cowlZ, mat) {
 // Live mirror glass of the current cabin: { left, right, rear } meshes plus each feed's aspect ratio
 let cabinMirrors = null;
 
-// Wing mirror outside the door (side: -1 left, +1 right). Returns the live glass mesh.
-function buildWingMirror(g, side, sx, shellMat, rt) {
-  const blackMat = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.7, metalness: 0.1 });
-  const doorX = 0.79 * sx;
-
-  // Real car mirror: smooth egg-shaped housing with an oval glass, on a slim stalk at the door corner
-  const headX = side * (doorX + 0.105);
-  const headY = 0.99;
-  const headZ = -0.86;
-
-  const head = new THREE.Group();
-  head.position.set(headX, headY, headZ);
-  // Toe the glass in toward the driver's seat on the right
-  head.rotation.y = side > 0 ? -0.3 : 0.5;
-
-  // Rounded body-coloured shell: a flattened ellipsoid, fuller at the back, like a Corolla housing
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 18), shellMat);
-  shell.scale.set(0.1, 0.064, 0.042);
-  shell.position.z = -0.022;
-  // Soft black oval bezel lip just proud of the shell
-  const bezel = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), blackMat);
-  bezel.scale.set(0.182, 0.112, 1);
-  bezel.position.z = 0.0045;
-
-  // Oval mirror glass (left-right reversed like a real mirror)
-  const glassGeo = new THREE.CircleGeometry(0.5, 32);
-  const uv = glassGeo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
-  const glass = new THREE.Mesh(glassGeo, mirrorGlassMat(rt));
-  glass.scale.set(0.172, 0.104, 1);
-  glass.position.z = 0.0065;
-
-  // Slim rounded stalk from the door skin to the BACK of the housing, so it never crosses the glass
-  const stalkDir = new THREE.Vector3(side * 0.09, 0.045, -0.025);
-  const stalk = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, stalkDir.length(), 4, 10), blackMat);
-  stalk.position.set(side * (doorX + 0.05), headY - 0.035, headZ - 0.038);
-  stalk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stalkDir.clone().normalize());
-  g.add(stalk);
-  // Small rounded foot where the stalk meets the door
-  const foot = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 10), blackMat);
-  foot.scale.set(0.7, 1, 1.6);
-  foot.position.set(side * doorX, headY - 0.06, headZ - 0.026);
-  g.add(foot);
-
-  head.add(shell, bezel, glass);
-  g.add(head);
-  return glass;
-}
-
 // Map a live feed onto the model's own mirror glass: flat UVs across the glass face, as the driver sees it.
 // `space` is the cabin group (+X right, +Y up, -Z forward). Returns the glass width / height.
 function fitMirrorGlass(mesh, space, eye, rt) {
@@ -1303,12 +1254,13 @@ function buildCabin(v) {
     bPillar.position.set(s * (aTopX + 0.05), 1.08, 0.36);
     g.add(bPillar);
   }
-  // Wing mirrors outside both doors, with the live side-mirror feeds on their glass
+  // Side mirrors stay as the clean HUD panels on both edges of the screen;
+  // only the rearview gets a live feed on the 3D glass inside the cabin.
   cabinMirrors = {
-    left: buildWingMirror(g, -1, sx, hoodMat, mirrorTargets.left),
-    right: buildWingMirror(g, 1, sx, hoodMat, mirrorTargets.right),
+    left: null,
+    right: null,
     rear: null,
-    sideAspect: 0.172 / 0.104,
+    sideAspect: 210 / 132,
     rearAspect: 3.4,
   };
   const mirrors = cabinMirrors;
@@ -2225,7 +2177,8 @@ function animate(now) {
     && !document.body.classList.contains('cine-on');
   mirrorsLayer.classList.toggle('hidden', !showMirrors);
 
-  // IN CAR: feeds go onto the real mirror glass only — no flat HUD panels in the cabin, clean like a real car.
+  // IN CAR: the rearview feed goes onto the cabin's real mirror glass; the side mirrors
+  // stay as the flat HUD panels on both edges (same style left and right).
   const glass = CAM_MODES[camIdx].id === 'cabin' ? cabinMirrors : null;
   const on3d = { left: false, right: false, rear: false };
   if (glass) {
@@ -2234,11 +2187,12 @@ function animate(now) {
       const mesh = glass[k];
       if (!mesh) continue;
       mesh.material.color.setScalar(showMirrors ? 1 : 0.03);
+      // Glass well inside the picture replaces its HUD frame; glass only peeking in at the edge still gets a live feed
       const edge = showMirrors ? glassEdgeDistance(mesh) : Infinity;
+      on3d[k] = edge < 0.9;
       if (edge < 1.2) renderMirrorTarget(MIRROR_CAMS[k], mirrorTargets[k], k === 'rear' ? glass.rearAspect : glass.sideAspect);
     }
     renderer.setRenderTarget(null);
-    on3d.left = on3d.right = on3d.rear = true;
   }
   mirrorLeftEl.style.display = on3d.left ? 'none' : '';
   mirrorRightEl.style.display = on3d.right ? 'none' : '';

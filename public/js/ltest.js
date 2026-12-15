@@ -1156,21 +1156,32 @@ function buildWingMirror(g, side, sx, shellMat, rt) {
   const blackMat = new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.7, metalness: 0.1 });
   const doorX = 0.79 * sx;
 
-  const arm = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.035, 0.075, 2, 0.012), blackMat);
-  arm.position.set(side * (doorX + 0.03), 1.0, -0.8);
+  // Real car mirror: ~18 x 11 cm glass on a short angled stalk at the front corner of the door
+  const headX = side * (doorX + 0.115);
+  const headY = 0.99;
+  const headZ = -0.86;
+
+  const arm = new THREE.Mesh(new RoundedBoxGeometry(0.095, 0.026, 0.055, 2, 0.01), blackMat);
+  arm.position.set(side * (doorX + 0.028), headY - 0.052, headZ + 0.012);
+  arm.rotation.z = side * 0.28; // leans up and out from the door skin to the mirror head
   g.add(arm);
 
+  // Small triangular door-corner patch the arm grows out of, so it doesn't float in mid-air
+  const base = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.1, 0.09, 2, 0.008), blackMat);
+  base.position.set(side * (doorX - 0.002), headY - 0.085, headZ + 0.03);
+  g.add(base);
+
   const head = new THREE.Group();
-  head.position.set(side * (doorX + 0.155), 1.07, -0.78);
+  head.position.set(headX, headY, headZ);
   // Toe the glass in toward the driver's seat on the right
   head.rotation.y = side > 0 ? -0.3 : 0.5;
 
-  const shell = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.155, 0.1, 3, 0.04), shellMat);
-  shell.position.z = -0.045;
-  const bezel = new THREE.Mesh(new RoundedBoxGeometry(0.236, 0.141, 0.02, 2, 0.008), blackMat);
+  const shell = new THREE.Mesh(new RoundedBoxGeometry(0.205, 0.128, 0.085, 3, 0.034), shellMat);
+  shell.position.z = -0.04;
+  const bezel = new THREE.Mesh(new RoundedBoxGeometry(0.195, 0.118, 0.018, 2, 0.007), blackMat);
   bezel.position.z = -0.004;
 
-  const glassGeo = new THREE.PlaneGeometry(0.215, 0.122);
+  const glassGeo = new THREE.PlaneGeometry(0.178, 0.104);
   const uv = glassGeo.attributes.uv;
   // A mirror shows the feed left-right reversed
   for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));

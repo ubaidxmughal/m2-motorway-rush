@@ -634,7 +634,6 @@ async function spawnCar() {
   scene.add(v.root);
   setLayer(v.model, 2);
   if (v.shadow) setLayer(v.shadow, 2);
-  buildCabin(v);
   resetCarPose();
 }
 

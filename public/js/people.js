@@ -312,7 +312,7 @@ export function unseatVehicle(view) {
 // [people] headroom: a seated person's head top sits ~SEATED_TOP * scale above their origin. Cast a ray down through
 // the seat to find the roof (cached per car type + seat) and lower / shrink the occupant so the head stays under it.
 // Fixes heads poking through roofs (e.g. the player's Corolla: hip 0.64 m, roof 1.33 m inside).
-const SEATED_TOP = 1.36, HEAD_GAP = 0.1, _ray = new THREE.Raycaster(), _rv = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0);
+const SEATED_TOP = 1.36, HEAD_GAP = 0.12, _ray = new THREE.Raycaster(), _rv = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0);
 const roofCache = new Map();
 function roofAbove(view, parent, x, z, minY, people) {
   const key = (view.type || view.glbKey || '?') + (view.glb ? ':glb' : '') + ':' + (parent.uuid.slice(0, 0)) + (view.glb?.obj?.name || '') + ':' + x.toFixed(2) + ':' + z.toFixed(2);
@@ -344,16 +344,23 @@ function roofAbove(view, parent, x, z, minY, people) {
 // (pooled persons keep userData, and a stale base once sat a man on a Mehran's roof).
 function fitHeadroom(view, s, o, p) {
   const base = p.userData.fitBase;
-  const roof = roofAbove(view, s.parent, o.x, o.z, o.y + 0.9, [...s.persons, p]);
-  if (roof == null) return false;
+  const skip = [...s.persons, p];
+  const r0 = roofAbove(view, s.parent, o.x, o.z, o.y + 0.9, skip);
+  if (r0 == null) return false;
+  // seated heads lean forward, and at the front seats the roof curves down to the windscreen header:
+  // sample 18 cm ahead too and take the lower roof (bounded so a stray glass hit can't over-shrink anyone)
+  const rF = roofAbove(view, s.parent, o.x, o.z - 0.18, o.y + 0.9, skip);
+  const roof = Math.min(r0, Math.max(rF ?? r0, r0 - 0.12));
   const room = roof - HEAD_GAP;
-  let y = o.y, sc = o.s || 1;
+  // base.s is the person's REAL scale in this seat (seat scale × random build). Fitting against o.s alone
+  // left tall builds up to ~4 cm high — exactly a head-top poking through the roof skin.
+  let y = o.y, sc = base.s;
   if (y + SEATED_TOP * sc > room) {
-    y = Math.max(o.y - 0.14, room - SEATED_TOP * sc); // sink into the cushion a little first (at most 12 cm)
-    if (y + SEATED_TOP * sc > room) sc = Math.max(0.78, (room - y) / SEATED_TOP); // then a smaller person
+    y = Math.max(o.y - 0.14, room - SEATED_TOP * sc); // sink into the cushion a little first (at most 14 cm)
+    if (y + SEATED_TOP * sc > room) sc = Math.max(0.78 * (o.s || 1), (room - y) / SEATED_TOP); // then a smaller person
   }
   p.position.y = base.y + (y - o.y);
-  p.scale.multiplyScalar((base.s * (sc / (o.s || 1))) / p.scale.y);
+  p.scale.multiplyScalar(sc / p.scale.y);
   return true;
 }
 function fill(view, s) {

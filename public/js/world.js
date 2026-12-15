@@ -808,19 +808,7 @@ export class World {
             float border = inside * ( 1.0 - smoothstep( 0.0, 0.05, ed ) );
             surf *= mix( 1.0, 0.95 - 0.02 * h1, inside ) * ( 1.0 - 0.06 * border );
           }
-          // hairline sealed cracks (two layers with different cell sizes)
-          float crk = 0.0;
-          for ( int k = 0; k < 2; k++ ) {
-            float cell = k == 0 ? 17.0 : 29.0, sd = k == 0 ? 0.0 : 31.0;
-            float id = floor( wz / cell );
-            float a1 = h11( id * 1.7 + sd ), a2 = h11( id * 3.1 + sd + 7.0 ), a3 = h11( id * 5.3 + sd + 3.0 );
-            float zc = ( id + 0.15 + 0.7 * a2 ) * cell;
-            float xc = ( a3 * 2.0 - 1.0 ) * 12.0, hl = 2.5 + a1 * 9.0;
-            float d = wz - zc - ( a2 - 0.5 ) * 0.3 * ( wx - xc ) - 0.1 * sin( wx * 1.4 + a3 * 20.0 );
-            float w = 0.014 + 0.012 * a2;
-            crk = max( crk, step( a1, 0.6 ) * ( 1.0 - smoothstep( hl * 0.7, hl, abs( wx - xc ) ) ) * ( 1.0 - smoothstep( w * 0.5, w + fwz, abs( d ) ) ) );
-          }
-          surf *= 1.0 - 0.45 * crk * far;
+          // (sealed-crack lines removed: they read as rendering artifacts, especially in the blurred menu backdrop)
           // milled rumble strips outside the left edge line: grooves with a lit lip, 0.5 m pitch
           {
             float inR = smoothstep( -15.65, -15.5, wx ) * ( 1.0 - smoothstep( -14.3, -14.15, wx ) );
@@ -1032,8 +1020,9 @@ export class World {
     for (const x of [xl, xr]) b.add('box', x, 4.7, z, 0.4, 9.4, 0.4, C.galv);
     b.add('box', cx, 7.4, z, span, 0.25, 0.25, C.galv);
     b.add('box', cx, 9.0, z, span, 0.25, 0.25, C.galv);
-    b.add('box', cx, 8.2, z - 0.15, w + 0.25, h + 0.25, 0.12, C.galv);
-    this._signMesh(ch, tex, cx, 8.2, z - 0.07, w, h, 0, true);
+    // the board hangs on the traffic side of the beams (they used to render in front and cut across the text)
+    b.add('box', cx, 8.2, z + 0.1, w + 0.25, h + 0.25, 0.12, C.galv);
+    this._signMesh(ch, tex, cx, 8.2, z + 0.17, w, h, 0, true);
     // rear of the gantry on the other carriageway
     for (const x of [-xl, -xr]) b.add('box', x, 4.7, z - 3, 0.4, 9.4, 0.4, C.galv);
     b.add('box', -cx, 8.2, z - 3, span, 0.3, 0.3, C.galv);

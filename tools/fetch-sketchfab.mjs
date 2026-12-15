@@ -41,6 +41,9 @@ export const MODELS = {
   // the shipped horse (one 31 s take; models.json "clips" cuts idle / walk / canter out of it). alt: 28 named clips
   // (walk / trot / gallop), not tried in the game yet — drop the horse "clips" entry from models.json if you switch
   horse: { uid: '6d0f9c1ce82f41048a282b6c47a50684', note: 'realistic chestnut horse, 1 long clip', alt: 'a6f860e43e364619bccb174a1ac7d0c9' },
+  // [ltest] L-test yard: real low-poly boundary wall and a classic Mercedes-Benz SL300 roadster
+  wall: { uid: '98ff2cd52fee41e09ca846e5bbd0521d', note: 'low-poly wall (L-test yard boundary)' },
+  mercedes: { uid: '3c1925e1190c4f33aef0e9e83ad6b98c', note: 'Mercedes-Benz SL300 roadster (L-test vehicle)' },
 };
 
 const API = 'https://api.sketchfab.com/v3/models/';

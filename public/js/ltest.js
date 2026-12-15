@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { loadModels, loadHd } from './models.js';
 import { makeVehicle, paintVehicle, getModel } from './vehicles.js';
 import { rollWheels } from './wheels.js';
-import { loadPeople, createOfficer } from './people.js';
+import { loadPeople, createOfficer, createPerson } from './people.js';
 import { vegetation } from './trees.js';
 import { Sound } from './audio.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -355,6 +355,62 @@ function buildKhidmat() {
   scene.add(b);
 }
 
+// Perimeter edges of the yard: [centre x, centre z, runs along, length (m)]
+const YARD_EDGES = [
+  [5, -23, 'x', 54],
+  [5, 23, 'x', 54],
+  [-22, 0, 'z', 46],
+  [32, 0, 'z', 46],
+];
+const WALL_HEIGHT = 1.8;
+
+function addBoxWalls() {
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.9 });
+  for (const [x, z, along, len] of YARD_EDGES) {
+    const w = along === 'x' ? len : 0.4, d = along === 'x' ? 0.4 : len;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, WALL_HEIGHT, d), wallMat);
+    m.position.set(x, WALL_HEIGHT / 2, z);
+    m.receiveShadow = true;
+    m.castShadow = true;
+    scene.add(m);
+  }
+}
+
+// Real low-poly wall (public/models/wall.glb, CC-BY, see CREDITS.md), scaled to WALL_HEIGHT and tiled along each edge
+async function buildYardWalls() {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const gltf = await loader.loadAsync('/models/wall.glb');
+  const proto = gltf.scene;
+  proto.updateMatrixWorld(true);
+  const pBox = new THREE.Box3().setFromObject(proto);
+  const pSize = pBox.getSize(new THREE.Vector3());
+  const pCenter = pBox.getCenter(new THREE.Vector3());
+  if (pSize.y <= 0) throw new Error('wall model is empty');
+  const s = WALL_HEIGHT / pSize.y; // uniform scale to the yard wall height
+  const alongIdx = pSize.x >= pSize.z ? 0 : 2; // local axis the wall segment runs along
+  const pieceLen = pSize[alongIdx === 0 ? 'x' : 'z'] * s;
+
+  for (const [x, z, along, len] of YARD_EDGES) {
+    const n = Math.max(1, Math.round(len / pieceLen));
+    const step = len / n; // every piece is stretched along its run so the edge closes exactly
+    for (let i = 0; i < n; i++) {
+      const piece = proto.clone(true);
+      piece.scale.set(s, s, s);
+      piece.scale.setComponent(alongIdx, s * (step / pieceLen));
+      piece.position.copy(pCenter).multiply(piece.scale).negate(); // segment centred on its holder
+      const holder = new THREE.Group();
+      const t = -len / 2 + (i + 0.5) * step;
+      holder.position.set(along === 'x' ? x + t : x, WALL_HEIGHT / 2, along === 'x' ? z : z + t);
+      // local run axis -> world axis
+      const wantX = along === 'x';
+      holder.rotation.y = (alongIdx === 0) === wantX ? 0 : Math.PI / 2;
+      holder.add(piece);
+      piece.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      scene.add(holder);
+    }
+  }
+}
+
 function buildEnvironment() {
   // Grass surround
   const grass = new THREE.Mesh(
@@ -376,22 +432,7 @@ function buildEnvironment() {
   yard.receiveShadow = true;
   scene.add(yard);
 
-  // Concrete perimeter curb
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0xd6d3cb, roughness: 0.85 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d6, roughness: 0.9 });
-  const walls = [
-    [5, 0.9, -23, 54, 1.8, 0.4],
-    [5, 0.9, 23, 54, 1.8, 0.4],
-    [-22, 0.9, 0, 0.4, 1.8, 46],
-    [32, 0.9, 0, 0.4, 1.8, 46],
-  ];
-  for (const [x, y, z, w, h, d] of walls) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-    m.position.set(x, y, z);
-    m.receiveShadow = true;
-    m.castShadow = true;
-    scene.add(m);
-  }
+  // Yard perimeter walls: real wall model (buildYardWalls), with plain boxes as a fallback if it fails to load
 
   buildKhidmat();
 
@@ -1298,22 +1339,46 @@ let moved = false;
 let timeWarned = false;
 let resultTimer = 0;
 let examiner = null;
+const khidmatCrowd = [];
 
 function examinerSays(text) {
   phaseText.textContent = `Examiner: ${text}`;
 }
 
 async function spawnExaminer() {
-  await loadPeople(['police_officer']);
+  await loadPeople(['police_officer', 'man_sk_white', 'man_sk_brown', 'man_sk_maroon', 'woman_hijab', 'woman_office', 'man_kurta']);
   const p = createOfficer({ clip: 'stand_idle', seed: 3 });
-  if (!p) return;
-  // Inside the corner of the L, where the examiner watches both legs of the track
-  p.position.set(6.2, 0, 2.5);
-  scene.add(p);
-  examiner = p;
+  if (p) {
+    // Inside the corner of the L, where the examiner watches both legs of the track
+    p.position.set(6.2, 0, 2.5);
+    scene.add(p);
+    examiner = p;
+  }
+
+  // Waiting applicants, spectators & a second officer around the Khidmat Center so you're not alone
+  const spots = [
+    { kind: 'police_officer', x: -12.6, z: -5.4, yaw: Math.PI * 0.45, seed: 11 },
+    { kind: 'man_sk_white',   x: -11.4, z: -3.2, yaw: Math.PI * 0.55, seed: 12 },
+    { kind: 'woman_hijab',    x: -12.2, z: -1.6, yaw: Math.PI * 0.48, seed: 13 },
+    { kind: 'man_sk_brown',   x: -11.0, z:  2.2, yaw: Math.PI * 0.52, seed: 14 },
+    { kind: 'man_kurta',      x: -11.5, z:  8.8, yaw: Math.PI * 0.42, seed: 15 },
+    { kind: 'woman_office',   x: -11.2, z: 12.6, yaw: Math.PI * 0.58, seed: 16 },
+    { kind: 'man_sk_maroon',  x:   8.5, z: -6.8, yaw: -Math.PI * 0.35, seed: 17 },
+  ];
+  for (const s of spots) {
+    const person = s.kind === 'police_officer'
+      ? createOfficer({ clip: 'stand_idle', seed: s.seed })
+      : createPerson({ kind: s.kind, clip: 'stand_idle', seed: s.seed });
+    if (!person) continue;
+    person.position.set(s.x, 0, s.z);
+    person.rotation.y = s.yaw;
+    scene.add(person);
+    khidmatCrowd.push(person);
+  }
 }
 
 function updateExaminer(dt) {
+  for (const p of khidmatCrowd) p.update?.(dt);
   if (!examiner) return;
   examiner.update?.(dt);
   // people face -Z like the cars
@@ -1938,6 +2003,7 @@ function animate(now) {
 
 // ---- Boot ----
 buildEnvironment();
+buildYardWalls().catch((err) => { console.warn('[ltest] wall model', err); addBoxWalls(); });
 buildDemMountains().catch((err) => console.warn('[ltest] DEM mountains', err));
 buildTrack();
 applyCamMode();

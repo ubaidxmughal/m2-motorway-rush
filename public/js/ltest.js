@@ -60,7 +60,6 @@ const CAR_META = {
   hilux:       { name: 'Toyota Hilux',        wheelbase: 3.09, maxSteer: 0.54, accel: 5.2, maxSpeed: 11.5 },
   fortuner:    { name: 'Toyota Fortuner',     wheelbase: 2.75, maxSteer: 0.57, accel: 5.4, maxSpeed: 11.5 },
   landcruiser: { name: 'Toyota Land Cruiser', wheelbase: 2.85, maxSteer: 0.56, accel: 5.6, maxSpeed: 12.0 },
-  police:      { name: 'Police Car',          wheelbase: 2.73, maxSteer: 0.58, accel: 5.8, maxSpeed: 12.5 },
 };
 
 const DIFFS = {
@@ -1367,6 +1366,14 @@ function buildCabin(v) {
       steerSpin = wheelPivot;
     }
 
+    // Live speed & RPM cluster behind the steering wheel (the GLB's own gauges are a painted texture)
+    dashCluster = new DashCluster();
+    const gaugeScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.235, 0.088), dashCluster.mat);
+    gaugeScreen.position.set(eyeX, 0.965, -0.63);
+    gaugeScreen.rotation.x = -0.12;
+    setLayer(gaugeScreen, 1);
+    g.add(gaugeScreen);
+
     setLayer(root, 1);
     g.add(root);
 
@@ -1960,10 +1967,10 @@ function renderMirrorViewport(cam, el) {
   const rect = el.getBoundingClientRect();
   if (rect.width < 4 || rect.height < 4) return;
   const w = window.innerWidth, h = window.innerHeight;
-  const x = Math.round(rect.left + 3);
-  const y = Math.round(h - rect.bottom + 3);
-  const rw = Math.max(1, Math.round(rect.width - 6));
-  const rh = Math.max(1, Math.round(rect.height - 6));
+  const x = Math.round(rect.left + 4);
+  const y = Math.round(h - rect.bottom + 4);
+  const rw = Math.max(1, Math.round(rect.width - 8));
+  const rh = Math.max(1, Math.round(rect.height - 8));
   cam.aspect = rw / rh;
   cam.updateProjectionMatrix();
   renderer.setViewport(x, y, rw, rh);
@@ -1984,11 +1991,12 @@ const MIRROR_CAMS = { left: camLeftMirror, right: camRightMirror, rear: camRearM
 // How far the centre of a mirror glass sits from the middle of the main camera's picture:
 // 0 = dead centre, 1 = on the screen edge, more = off screen (Infinity when behind the camera).
 const _glassNdc = new THREE.Vector3();
+const _glassEye = new THREE.Vector3();
 function glassEdgeDistance(mesh) {
   mesh.updateWorldMatrix(true, false);
   if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
   mesh.geometry.boundingBox.getCenter(_glassNdc).applyMatrix4(mesh.matrixWorld);
-  if (_glassNdc.clone().applyMatrix4(camera.matrixWorldInverse).z > 0) return Infinity;
+  if (_glassEye.copy(_glassNdc).applyMatrix4(camera.matrixWorldInverse).z > 0) return Infinity;
   _glassNdc.project(camera);
   return Math.max(Math.abs(_glassNdc.x), Math.abs(_glassNdc.y));
 }

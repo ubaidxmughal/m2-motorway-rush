@@ -365,34 +365,66 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 }
 .mirror-frame {
   position: fixed;
-  border: 5px solid #141618;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 10px rgba(0,0,0,0.45);
+  border: 4px solid #1e2227;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 0 12px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
   overflow: hidden;
   background: transparent;
 }
 .mirror-frame::after {
   content: '';
   position: absolute; inset: 0;
-  background: linear-gradient(160deg, rgba(255,255,255,0.14) 0%, transparent 36%, rgba(0,0,0,0.18) 100%);
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.05) 14%,
+      transparent 28%,
+      transparent 58%,
+      rgba(255, 255, 255, 0.05) 64%,
+      transparent 72%
+    ),
+    radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, 0.34) 100%),
+    linear-gradient(180deg, rgba(16, 48, 52, 0.14), rgba(10, 32, 36, 0.16));
   pointer-events: none;
+  z-index: 1;
 }
 .mirror-tag {
   position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
-  font-size: 8.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
-  color: rgba(255,255,255,0.82);
-  background: rgba(8, 12, 16, 0.58);
-  padding: 1px 6px; border-radius: 4px;
+  font-size: 8px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+  color: rgba(255,255,255,0.75);
+  background: rgba(8, 12, 16, 0.52);
+  padding: 1px 5px; border-radius: 3px;
   white-space: nowrap; pointer-events: none; z-index: 2;
 }
 .mirror-rear {
-  top: 150px; left: 50%; transform: translateX(-50%);
-  width: 268px; height: 82px;
-  border-radius: 8px;
+  top: 146px; left: 50%; transform: translateX(-50%);
+  width: clamp(160px, 17vw, 232px);
+  aspect-ratio: 2.8 / 1;
+  border-radius: 8px 8px 12px 12px;
+  overflow: visible;
+}
+.mirror-rear::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 9px;
+  height: 16px;
+  background: linear-gradient(90deg, #111316, #2b3138 48%, #111316);
+  border-radius: 3px 3px 0 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }
 .mirror-side {
   top: 34vh;
   width: 210px; height: 132px;
-  border-radius: 10px;
+  border-radius: 9px;
 }
 .mirror-side.left { left: 2.2vw; }
 .mirror-side.right { right: 2.2vw; }
@@ -404,6 +436,7 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 }
 .rev-guides {
   position: absolute; inset: 0;
+  border-radius: inherit;
   opacity: 0; transition: opacity 0.2s ease;
   border-bottom: 2px dashed rgba(239, 68, 68, 0.78);
   background: linear-gradient(to top, rgba(239,68,68,0.14), transparent 55%);
@@ -416,6 +449,6 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   #minimap { width: 112px; height: 112px; }
   .badge-sub { display: none; }
   .mirror-side { width: 136px; height: 86px; top: 32vh; }
-  .mirror-rear { width: 176px; height: 56px; top: 12vh; }
+  .mirror-rear { width: 150px; height: 54px; top: 11vh; }
   #howto { width: 220px; bottom: 168px; font-size: 11px; }
 }

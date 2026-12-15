@@ -355,7 +355,7 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   border: 5px solid #141618;
   box-shadow: 0 8px 24px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 10px rgba(0,0,0,0.45);
   overflow: hidden;
-  background: #0b0c0e;
+  background: transparent;
 }
 .mirror-frame::after {
   content: '';
@@ -372,7 +372,7 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   white-space: nowrap; pointer-events: none; z-index: 2;
 }
 .mirror-rear {
-  top: 13vh; left: 50%; transform: translateX(-50%);
+  top: 142px; left: 50%; transform: translateX(-50%);
   width: 192px; height: 58px;
   border-radius: 6px;
 }

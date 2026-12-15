@@ -972,10 +972,10 @@ function buildCabin(v) {
   const spokeMat = new THREE.MeshStandardMaterial({ color: 0x8a929e, roughness: 0.28, metalness: 0.78 });
   const ventMat = new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.65, metalness: 0.12 });
 
-  const dashW = W * 0.94;
-  const dashTopY = eyeY - 0.245;
-  const dashFrontZ = eyeZ - 0.86;
-  const dashNearZ = eyeZ - 0.56;
+  const dashW = W * 0.96;
+  const dashTopY = eyeY - 0.278;
+  const dashFrontZ = eyeZ - 0.88;
+  const dashNearZ = eyeZ - 0.58;
   const dashDepth = dashNearZ - dashFrontZ;
 
   // 1. Subtle body-colored hood/bonnet slope just barely visible at the bottom of the windshield
@@ -988,15 +988,15 @@ function buildCabin(v) {
     emissive: new THREE.Color(selectedColor),
     emissiveIntensity: 0.12,
   });
-  buildHoodMesh(g, W, L, dashTopY - 0.035, dashFrontZ - 0.02, hoodMat);
+  buildHoodMesh(g, W, L, dashTopY - 0.02, dashFrontZ - 0.02, hoodMat);
 
   // 2. Low-profile curved matte-charcoal dashboard top pad
   const dashTop = new THREE.Mesh(
-    new RoundedBoxGeometry(dashW, 0.065, dashDepth + 0.04, 4, 0.024),
+    new RoundedBoxGeometry(dashW, 0.056, dashDepth + 0.04, 4, 0.022),
     dashMat
   );
   dashTop.position.set(0, dashTopY - 0.028, (dashFrontZ + dashNearZ) * 0.5);
-  dashTop.rotation.x = 0.06;
+  dashTop.rotation.x = 0.05;
   g.add(dashTop);
 
   // Subtle stitched lip accent running along the driver-facing brow of the dash
@@ -1009,10 +1009,10 @@ function buildCabin(v) {
 
   // Slim satin-silver horizontal accent bar across the dash face
   const trimBar = new THREE.Mesh(
-    new RoundedBoxGeometry(dashW * 0.92, 0.009, 0.012, 2, 0.003),
+    new RoundedBoxGeometry(dashW * 0.92, 0.008, 0.012, 2, 0.003),
     trimMat
   );
-  trimBar.position.set(0, dashTopY - 0.085, dashNearZ + 0.016);
+  trimBar.position.set(0, dashTopY - 0.072, dashNearZ + 0.016);
   g.add(trimBar);
 
   // Lower recessed dashboard body (dark matte, keeps bottom clean with no gaps)
@@ -1020,44 +1020,44 @@ function buildCabin(v) {
     new RoundedBoxGeometry(dashW * 0.96, 0.26, 0.24, 3, 0.018),
     dashLowerMat
   );
-  dashLower.position.set(0, dashTopY - 0.175, dashNearZ - 0.095);
+  dashLower.position.set(0, dashTopY - 0.165, dashNearZ - 0.095);
   g.add(dashLower);
 
   // Minimalist slim horizontal AC vent slats (left & center-left, keeping dash super clean)
   for (const vx of [-dashW * 0.36, -0.08]) {
-    const ventHousing = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.028, 0.016, 2, 0.005), ventMat);
-    ventHousing.position.set(vx, dashTopY - 0.062, dashNearZ + 0.012);
+    const ventHousing = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.026, 0.016, 2, 0.005), ventMat);
+    ventHousing.position.set(vx, dashTopY - 0.052, dashNearZ + 0.012);
     g.add(ventHousing);
     const ventSlat = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.0035, 0.018), trimMat);
-    ventSlat.position.set(vx, dashTopY - 0.062, dashNearZ + 0.015);
+    ventSlat.position.set(vx, dashTopY - 0.052, dashNearZ + 0.015);
     g.add(ventSlat);
   }
 
   // 3. Sleek Instrument Binnacle & Recessed Gauge Cluster directly behind the steering wheel
-  const clusterZ = eyeZ - 0.64;
-  const clusterY = eyeY - 0.262;
+  const clusterZ = eyeZ - 0.585;
+  const clusterY = eyeY - 0.218;
   const binnacle = new THREE.Group();
   binnacle.position.set(eyeX, clusterY, clusterZ);
 
   // Curved arched binnacle hood (low-profile visor shading the gauges)
-  const hoodGeo = new THREE.CylinderGeometry(0.155, 0.165, 0.13, 28, 1, true, -Math.PI * 0.44, Math.PI * 0.88);
+  const hoodGeo = new THREE.CylinderGeometry(0.152, 0.16, 0.105, 28, 1, true, -Math.PI * 0.46, Math.PI * 0.92);
   hoodGeo.rotateX(Math.PI / 2);
-  hoodGeo.scale(1.0, 0.44, 1.0);
+  hoodGeo.scale(1.0, 0.42, 1.0);
   const binnacleHood = new THREE.Mesh(hoodGeo, dashMat);
-  binnacleHood.position.set(0, 0.006, 0.025);
+  binnacleHood.position.set(0, 0.024, 0.01);
   binnacle.add(binnacleHood);
 
-  // Dark recessed backing box behind the gauge screen
+  // Dark recessed backing box behind the gauge screen (meets dash top cleanly)
   const binnacleBack = new THREE.Mesh(
-    new RoundedBoxGeometry(0.285, 0.118, 0.05, 2, 0.01),
+    new RoundedBoxGeometry(0.275, 0.112, 0.06, 2, 0.012),
     dashLowerMat
   );
-  binnacleBack.position.set(0, -0.002, -0.022);
+  binnacleBack.position.set(0, -0.006, -0.026);
   binnacle.add(binnacleBack);
 
-  // Live backlit gauge cluster plane (0.26 x 0.098, matches 1024x384 aspect cleanly)
+  // Live backlit gauge cluster plane (0.245 x 0.092, matches 1024x384 aspect cleanly)
   dashCluster = new DashCluster();
-  const gaugeScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.098), dashCluster.mat);
+  const gaugeScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.245, 0.092), dashCluster.mat);
   gaugeScreen.position.set(0, 0.0, 0.006);
   gaugeScreen.rotation.x = -0.14;
   binnacle.add(gaugeScreen);
@@ -1131,11 +1131,11 @@ function buildCabin(v) {
   const pillarBotZ = dashFrontZ + 0.02;
   const pillarTopZ = eyeZ - 0.34;
   for (const s of [-1, 1]) {
-    const p0 = new THREE.Vector3(s * (W * 0.465), pillarBotY, pillarBotZ);
-    const p1 = new THREE.Vector3(s * (W * 0.425), pillarTopY, pillarTopZ);
+    const p0 = new THREE.Vector3(s * (W * 0.49), pillarBotY, pillarBotZ);
+    const p1 = new THREE.Vector3(s * (W * 0.45), pillarTopY, pillarTopZ);
     const dir = new THREE.Vector3().subVectors(p1, p0);
     const len = dir.length();
-    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.046, len, 0.052, 2, 0.012), pillarMat);
+    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.036, len, 0.042, 2, 0.01), pillarMat);
     pillar.position.copy(p0).addScaledVector(dir, 0.5);
     pillar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
     g.add(pillar);

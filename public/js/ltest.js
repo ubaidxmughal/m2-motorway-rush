@@ -1,11 +1,8 @@
 import * as THREE from 'three';
-import { loadModels } from './models.js';
+import { loadModels, loadHd } from './models.js';
 import { makeVehicle, paintVehicle, getModel } from './vehicles.js';
 import { rollWheels } from './wheels.js';
 import { film, shot } from './cine.js';
-import { loadPeople, createOfficer } from './people.js';
-import { loadInteriorGlb, splitZones, makeInteriorMaterials, wheelGeometry, toFinal, RAW_WHEEL } from './cockpitint.js';
-import { DriverRig } from './cockpitdriver.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -254,65 +251,6 @@ function counterTex() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
-}
-
-let officer = null;
-let recLed = null;
-let recCam = null;
-
-function makeRecorder() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 0.1, 0.07),
-    new THREE.MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.45, metalness: 0.4 })
-  );
-  const lens = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.028, 0.032, 0.04, 12),
-    new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.2, metalness: 0.7 })
-  );
-  lens.rotation.x = Math.PI / 2;
-  lens.position.z = -0.05;
-  const glass = new THREE.Mesh(
-    new THREE.CircleGeometry(0.02, 12),
-    new THREE.MeshStandardMaterial({ color: 0x8ecae6, roughness: 0.05, metalness: 0.8 })
-  );
-  glass.position.z = -0.072;
-  const led = new THREE.Mesh(
-    new THREE.SphereGeometry(0.012, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xff2244 })
-  );
-  led.position.set(0.07, 0.04, 0.02);
-  g.add(body, lens, glass, led);
-  g.userData.led = led;
-  return g;
-}
-
-async function spawnOfficer() {
-  await loadPeople(['police_officer', 'man_sk_white']);
-  const p = createOfficer({ clip: 'stand_idle', seed: 3 });
-  if (!p) return;
-  // Just outside the lane, where the examiner stands for a real test.
-  p.position.set(5.2, 0, 6.2);
-  scene.add(p);
-  recCam = makeRecorder();
-  recCam.position.set(0.22, 1.48, -0.28);
-  p.add(recCam);
-  recLed = recCam.userData.led;
-  officer = p;
-}
-
-function updateOfficer(dt, now) {
-  if (!officer) return;
-  officer.update(dt);
-  const dx = car.x - officer.position.x;
-  const dz = car.z - officer.position.z;
-  const face = Math.atan2(-dx, -dz);
-  let turn = face - officer.rotation.y;
-  while (turn > Math.PI) turn -= Math.PI * 2;
-  while (turn < -Math.PI) turn += Math.PI * 2;
-  officer.rotation.y += turn * Math.min(1, 5 * dt);
-  if (recCam) recCam.lookAt(car.x, 1.15, car.z);
-  if (recLed) recLed.material.color.setHex(Math.sin(now * 0.01) > 0 ? 0xff2030 : 0x4a1014);
 }
 
 function buildKhidmat() {
@@ -682,16 +620,10 @@ function attachCarLights(v) {
   }
 }
 
-let spawnToken = 0;
 async function spawnCar() {
-  const token = ++spawnToken;
-  if (driver) { driver.dispose(); driver = null; }
   if (car.view) scene.remove(car.view.root);
-  cabin = null;
-  wheelSpin = null;
-  cabinEye = null;
-  const v = makeVehicle(selectedCar, selectedColor);
-  if (token !== spawnToken) return;
+  await loadHd(selectedCar).catch(() => {});
+  const v = makeVehicle(selectedCar, selectedColor, { hd: true });
   attachCarLights(v);
   car.view = v;
   // Real body size from the vehicle spec. The 3D mesh is scaled to this length;
@@ -702,21 +634,12 @@ async function spawnCar() {
   scene.add(v.root);
   setLayer(v.model, 2);
   if (v.shadow) setLayer(v.shadow, 2);
+  buildCabin(v);
   resetCarPose();
-  if (token !== spawnToken) return;
-  // splitZones blocks the tab for seconds. Never await it in front of Start.
-  buildCabin(v).catch((err) => console.warn('[ltest] cabin', err));
 }
 
 let cabin = null;
-let driver = null;
-let wheelSpin = null;
-let wheelAxis = null;
-let wheelCentre = null;
-let cabinEye = null;
-const wheelCentreWorld = new THREE.Vector3();
-const wheelAxisWorld = new THREE.Vector3();
-let cabinToken = 0;
+let steerSpin = null;
 
 function setLayer(obj, layer) {
   if (!obj) return;
@@ -724,123 +647,67 @@ function setLayer(obj, layer) {
   obj.traverse((o) => o.layers.set(layer));
 }
 
-function radioTex() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 280;
-  const g = c.getContext('2d');
-  g.fillStyle = '#07080b';
-  g.fillRect(0, 0, 512, 280);
-  g.fillStyle = '#19c37d';
-  g.font = '700 28px sans-serif';
-  g.fillText('FM  101.4', 28, 58);
-  g.fillStyle = '#f4f7f5';
-  g.font = '600 40px sans-serif';
-  g.fillText('City FM', 28, 118);
-  g.fillStyle = '#8b938e';
-  g.font = '500 24px sans-serif';
-  g.fillText('Lahore  ·  now playing', 28, 162);
-  g.fillStyle = '#1c2128';
-  g.fillRect(28, 200, 456, 10);
-  g.fillStyle = '#19c37d';
-  g.fillRect(28, 200, 210, 10);
-  g.fillStyle = '#d7ddd9';
-  g.font = '600 22px sans-serif';
-  g.fillText('▶', 28, 252);
-  g.fillText('01:24', 400, 252);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-async function buildCabin(v) {
-  const token = ++cabinToken;
-  let packed;
-  try {
-    packed = await loadInteriorGlb();
-  } catch {
-    return;
-  }
-  if (token !== cabinToken || car.view !== v || !packed?.body) return;
-  const W = v.w, L = v.l, H = v.h;
-  const fl = 0.2;
-  const S = {
-    x: Math.min(0.46, Math.max(0.3, (W - 0.14) / 4.4)),
-    y: Math.min(0.62, Math.max(0.4, (H - 0.07 - fl) / 2.4)),
-    z: 0.38,
-    dashDrop: 0.45,
-    lift: 0.4,
-  };
-  const wc = toFinal(RAW_WHEEL.c, S);
-  wc[1] -= 0.06;
-  const eyeZ = L * 0.03;
-  const igz = eyeZ - 0.52 - wc[2];
+function buildCabin(v) {
+  const w = v.w, l = v.l;
   const g = new THREE.Group();
-  const ig = new THREE.Group();
-  ig.position.set(0, fl, igz);
-  g.add(ig);
-  const mats = makeInteriorMaterials();
-  const zones = splitZones(packed.body, S);
-  for (const [name, geo] of Object.entries(zones)) {
-    const mat = mats[name];
-    if (!mat) continue;
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    mesh.castShadow = false;
-    ig.add(mesh);
-  }
-  let spin = null;
-  if (packed.wheel) {
-    spin = new THREE.Group();
-    spin.position.set(wc[0], wc[1], wc[2]);
-    spin.add(new THREE.Mesh(wheelGeometry(packed.wheel, S), mats.leatherWheel));
-    spin.traverse((o) => { o.frustumCulled = false; o.castShadow = false; });
-    ig.add(spin);
-  }
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.74 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x2c2f34, roughness: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.4 });
+  const leather = new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 0.92 });
+  const paint = new THREE.MeshStandardMaterial({ color: selectedColor, roughness: 0.32, metalness: 0.22 });
 
-  const eye = new THREE.Vector3(wc[0], fl + wc[1] + 0.38, eyeZ);
-  const radio = new THREE.Group();
-  const bezel = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.115, 0.012),
-    new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.35, metalness: 0.25 })
-  );
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.175, 0.095),
-    new THREE.MeshBasicMaterial({ map: radioTex() })
-  );
-  screen.position.z = 0.008;
-  radio.add(bezel, screen);
-  radio.position.set(eye.x - 0.34, eye.y - 0.4, eye.z - 0.5);
-  g.add(radio);
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 0.2, 0.38), dashMat);
+  dash.position.set(0, 0.76, -l * 0.26);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.05, 0.5), dark);
+  pad.position.set(0, 0.88, -l * 0.2);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, 0.05, l * 0.32), paint);
+  hood.position.set(0, 0.7, -l * 0.42);
+  g.add(dash, pad, hood);
 
-  g.position.y = -H / 2;
+  for (const s of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.08), dark);
+    pillar.position.set(s * w * 0.46, 1.1, -l * 0.2);
+    pillar.rotation.x = -0.28;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.65), trim);
+    door.position.set(s * w * 0.48, 0.82, 0.02);
+    g.add(pillar, door);
+  }
+  const header = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.07, 0.14), dark);
+  header.position.set(0, 1.32, -l * 0.16);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.06, 0.5), dark);
+  roof.position.set(0, 1.38, 0.05);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), leather);
+  seat.position.set(w * 0.15, 0.82, l * 0.16);
+  seat.rotation.x = -0.18;
+  g.add(header, roof, seat);
+
+  const wheel = new THREE.Group();
+  wheel.position.set(w * 0.15, 0.9, -l * 0.14);
+  wheel.rotation.x = 0.48;
+  const spin = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.016, 8, 22), dark);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 12), trim);
+  hub.rotation.x = Math.PI / 2;
+  spin.add(rim, hub);
+  for (let i = 0; i < 3; i++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.13, 0.01), trim);
+    spoke.rotation.z = i * (Math.PI * 2 / 3);
+    spin.add(spoke);
+  }
+  wheel.add(spin);
+  g.add(wheel);
+
+  g.position.y = -v.h / 2;
   setLayer(g, 1);
   v.pivot.add(g);
   cabin = g;
-  wheelSpin = spin;
-  if (spin) {
-    wheelAxis = new THREE.Vector3(0, 0.4223, 0.9064).normalize();
-    wheelCentre = new THREE.Vector3(wc[0], fl + wc[1], igz + wc[2]);
-  }
-  cabinEye = eye;
-  driver = new DriverRig(g);
+  cabin.userData.paint = paint;
+  steerSpin = spin;
 }
 
-function updateDriver(dt) {
-  if (!cabin || !cabinEye || !wheelSpin || !wheelAxis || !wheelCentre) return;
-  const angle = -car.steer * 2.6;
-  wheelSpin.quaternion.setFromAxisAngle(wheelAxis, angle);
-  if (!driver.person) {
-    if (!driver.ensure(1, cabinEye, 'man_sk_white')) return;
-    setLayer(driver.person, 1);
-  }
-  cabin.updateWorldMatrix(true, false);
-  wheelCentreWorld.copy(wheelCentre);
-  cabin.localToWorld(wheelCentreWorld);
-  wheelAxisWorld.copy(wheelAxis).transformDirection(cabin.matrixWorld);
-  driver.update(dt, { centre: wheelCentreWorld, axis: wheelAxisWorld, radius: 0.17 }, angle);
+function paintCabin() {
+  cabin?.userData.paint?.color.set(selectedColor);
 }
-
-function paintCabin() {}
 
 function spawnWaitingCars() {
   const parked = [
@@ -1001,7 +868,7 @@ function beginStageCine() {
     'End box. Press E for Reverse and bring the whole car back inside the green start box. One cone still fails you.',
     'اینڈ باکس۔ ای سے ریورس، پوری گاڑی سبز باکس میں واپس۔ ایک کون پھر بھی فیل۔',
     'EXAMINER',
-    0
+    4.8
   );
 }
 
@@ -1055,25 +922,25 @@ function updateBrief(dt) {
   for (let i = BRIEF_LINES.length - 1; i >= 0; i--) {
     if (t >= BRIEF_LINES[i][0] && brief.line !== i) {
       brief.line = i;
-      film.sub(BRIEF_LINES[i][1], BRIEF_LINES[i][2], 'EXAMINER', 0);
+      film.sub(BRIEF_LINES[i][1], BRIEF_LINES[i][2], 'EXAMINER', 4);
       break;
     }
   }
   let fov = 46;
   if (t < 3.6) {
-    fov = shot(camera, t, [1, 16, 14], [3, 0, -4], 46, 0);
+    fov = shot(camera, t, [1, 16, 14], [3, 0, -4], 46, 0.35);
   } else if (t < 7.4) {
-    fov = shot(camera, t, [-hw - 3.2, 2.4, 9.2], [0, 0.7, 7.2], 40, 0);
+    fov = shot(camera, t, [-hw - 3.2, 2.4, 9.2], [0, 0.7, 7.2], 40, 0.45);
   } else if (t < 11.4) {
     const k = (t - 7.4) / 4;
-    fov = shot(camera, t, [hw + 3.2, 4.2, 5 - k * 13], [0, 0.3, 2 - k * 11], 44, 0);
+    fov = shot(camera, t, [hw + 3.2, 4.2, 5 - k * 13], [0, 0.3, 2 - k * 11], 44, 0.4);
   } else if (t < 14.8) {
-    fov = shot(camera, t, [9.2, 3.4, zInner + 3.4], [12, 0.3, (zTop + zInner) / 2], 40, 0);
+    fov = shot(camera, t, [9.2, 3.4, zInner + 3.4], [12, 0.3, (zTop + zInner) / 2], 40, 0.4);
   } else if (t < 17.6) {
     const c = innerCone();
-    fov = shot(camera, t, [c.x + 1.8, 1.15, c.z + 1.5], [c.x, 0.45, c.z], 36, 0);
+    fov = shot(camera, t, [c.x + 1.8, 1.15, c.z + 1.5], [c.x, 0.45, c.z], 36, 0.55);
   } else {
-    fov = shot(camera, t, [0.4, 2.5, 13.2], [0, 0.8, 7.2], 44, 0);
+    fov = shot(camera, t, [0.4, 2.5, 13.2], [0, 0.8, 7.2], 44, 0.3);
   }
   if (camera.fov !== fov) {
     camera.fov = fov;
@@ -1096,10 +963,10 @@ function finishTest(passed, reason) {
   film.fade(0);
   if (passed) {
     playPass();
-    film.sub('Passed. The whole car stopped in both boxes, and you touched no cones.', 'پاس۔ دونوں باکس میں پوری گاڑی رُکی، کوئی کون نہیں لگا۔', 'EXAMINER', 0);
+    film.sub('Passed. The whole car stopped in both boxes, and you touched no cones.', 'پاس۔ دونوں باکس میں پوری گاڑی رُکی، کوئی کون نہیں لگا۔', 'EXAMINER', 4.2);
   } else {
     playFail();
-    film.sub('Failed. One cone is enough. Keep the whole car off every cone.', 'فیل۔ ایک کون کافی ہے۔ گاڑی کسی کون سے نہ لگے۔', 'EXAMINER', 0);
+    film.sub('Failed. One cone is enough. Keep the whole car off every cone.', 'فیل۔ ایک کون کافی ہے۔ گاڑی کسی کون سے نہ لگے۔', 'EXAMINER', 4.2);
   }
 }
 
@@ -1348,10 +1215,8 @@ function updateCamera(dt) {
   const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
   const locked = mode === 'cabin' || mode === 'hood';
 
-  if (mode === 'cabin' && cabinEye) {
-    camGoal.copy(carPoint(cabinEye.x, cabinEye.y, cabinEye.z));
-    camTarget.copy(carPoint(cabinEye.x * 0.2, cabinEye.y - 0.06, cabinEye.z - 8));
-  } else if (mode === 'cabin') {
+  if (mode === 'cabin') {
+    // Right-hand drive, eye just behind the wheel, looking down the lane.
     camGoal.copy(carPoint(car.w * 0.15, Math.min(1.18, car.h * 0.78), car.l * 0.04));
     camTarget.copy(carPoint(0.02, Math.min(1.08, car.h * 0.7), -7.5));
   } else if (mode === 'chase') {
@@ -1370,6 +1235,7 @@ function updateCamera(dt) {
   const lerp = locked ? 1 : 1 - Math.exp(-8 * dt);
   camera.position.lerp(camGoal, lerp);
   camera.lookAt(camTarget);
+  if (steerSpin) steerSpin.rotation.z = -car.steer * 2.4;
 
   // Position Left Wing Mirror, Right Wing Mirror, and Rearview Mirror cameras on the car
   const mirrorY = Math.max(0.95, car.h * 0.66);
@@ -1591,9 +1457,6 @@ function animate(now) {
     pos.needsUpdate = true;
   }
 
-  updateOfficer(dt, now);
-  updateDriver(dt);
-
   if (brief) updateBrief(dt);
   else if (stageCine) updateStageCine(dt);
   else if (outro) updateOutro(dt);
@@ -1631,25 +1494,12 @@ applyCamMode();
 loadTrackProps();
 requestAnimationFrame(animate);
 
-const TEST_CARS = ['mehran', 'alto', 'cultus', 'corolla', 'civic', 'city'];
-
-function armStart(note) {
-  loadNote.textContent = note;
+loadModels((t) => getModel(t), (done, total) => {
+  loadNote.textContent = `Loading 3D Pakistani car models (${done}/${total})...`;
+}).then(async () => {
+  spawnWaitingCars();
+  await spawnCar();
+  loadNote.textContent = 'Real 3D models ready! Choose your car and start the test.';
   btnStart.disabled = false;
   btnStart.textContent = 'Start · Watch How to Pass';
-}
-
-loadNote.textContent = 'Loading cars...';
-loadModels((t) => getModel(t), (done, total) => {
-  loadNote.textContent = `Loading cars (${done}/${total})...`;
-}, { only: TEST_CARS, lod: false }).then(() => spawnCar()).then(() => {
-  armStart('Ready. One load, then drive.');
-  // Interior, examiner and parked cars stay off the critical path.
-  setTimeout(() => {
-    spawnWaitingCars();
-    spawnOfficer().catch((err) => console.warn('[ltest] officer', err));
-  }, 0);
-}).catch((err) => {
-  console.warn('[ltest] boot', err);
-  armStart(err?.message || 'Could not load the cars. You can still start.');
 });

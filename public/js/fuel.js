@@ -10,8 +10,13 @@ export const TANK = {
   cd70: { cap: 4.5, range: 520 },
   superbike: { cap: 17, range: 235 },
   mehran: { cap: 28, range: 285 },
+  alto: { cap: 27, range: 300 },
+  cultus: { cap: 30, range: 290 },
+  bolan: { cap: 27, range: 260 },
+  city: { cap: 40, range: 250 },
   corolla: { cap: 50, range: 235 },
   civic: { cap: 47, range: 215 },
+  fortuner: { cap: 80, range: 190 },
   landcruiser: { cap: 93, range: 175 },
 };
 export const FUEL_GRADES = {

@@ -186,6 +186,7 @@ export function createPerson({ kind, clip = 'stand_idle', seed = 0, scale, phase
   p.scale.setScalar(scale ?? 0.97 + hash3(seed, 5, 1) * 0.06);
   p.visible = true;
   p.userData.cull = p.userData.animRange = p.userData.hideNear = p.userData.seatRole = undefined;
+  p.userData.seatO = p.userData.fitBase = undefined; // seat fit state never survives pooling
   p.mixer.timeScale = 1;
   p.cur = null;
   p.mixer.stopAllAction();
@@ -325,23 +326,26 @@ function roofAbove(view, parent, x, z, minY, people) {
     for (const c of o.children) collect(c);
   };
   collect(parent);
-  if (!meshes.length) return undefined; // GLB body still loading: don't cache, the caller retries later
   _ray.set(parent.localToWorld(_rv.set(x, 4, z)), _down);
   let roof = null;
   for (const h of _ray.intersectObjects(meshes, false)) {
     const ly = parent.worldToLocal(h.point.clone()).y;
     if (ly > minY) { roof = ly; break; } // first surface above the head line = the roof (open beds / bikes: none)
   }
-  roofCache.set(key, roof);
+  // Only cache a FOUND roof. "No roof" is usually just the car body still loading
+  // (a cached null once left heads poking through roofs for the whole session);
+  // the caller retries for a few seconds and then accepts the vehicle as open-top.
+  if (roof != null) roofCache.set(key, roof);
   return roof;
 }
-// Returns false while the car body hasn't loaded yet (the caller schedules a retry);
+// Returns false while no roof was found (the caller retries while the body may still be loading);
 // idempotent, so a retry recomputes from the nominal seat placement.
+// `fitBase` is captured by fill() at seating time — never reused across vehicles
+// (pooled persons keep userData, and a stale base once sat a man on a Mehran's roof).
 function fitHeadroom(view, s, o, p) {
-  const base = p.userData.fitBase || (p.userData.fitBase = { y: p.position.y, s: p.scale.y });
+  const base = p.userData.fitBase;
   const roof = roofAbove(view, s.parent, o.x, o.z, o.y + 0.9, [...s.persons, p]);
-  if (roof === undefined) return false;
-  if (roof == null) return true;
+  if (roof == null) return false;
   const room = roof - HEAD_GAP;
   let y = o.y, sc = o.s || 1;
   if (y + SEATED_TOP * sc > room) {
@@ -362,7 +366,8 @@ function fill(view, s) {
     placeSeated(p, s.parent, o);
     if (o.x != null && o.z != null) {
       p.userData.seatO = o;
-      if (!fitHeadroom(view, s, o, p)) s.refit = true; // body not loaded yet: retry in tick()
+      p.userData.fitBase = { y: p.position.y, s: p.scale.y }; // fresh baseline for THIS seat
+      if (!fitHeadroom(view, s, o, p)) s.refit = 1; // roof not found (body may still be loading): retry in tick()
     }
     p.userData.seatRole = o.role;
     p.userData.hideNear = s.driverHide;
@@ -393,9 +398,11 @@ export function tick(camera, dt = 0.016) {
       if (want) {
         if (!s.built) fill(view, s);
         else if (s.refit) {
-          // the car body finished loading after the people sat down: fit the heads under the roof now
-          s.refit = false;
-          for (const p of s.persons) if (p.userData.seatO && !fitHeadroom(view, s, p.userData.seatO, p)) s.refit = true;
+          // the car body finished loading after the people sat down: fit the heads under the roof now.
+          // ~40 tries (6 s) and then the vehicle counts as genuinely open-top (tractor, bike).
+          let again = false;
+          for (const p of s.persons) if (p.userData.seatO && !fitHeadroom(view, s, p.userData.seatO, p)) again = true;
+          s.refit = again && s.refit < 40 ? s.refit + 1 : 0;
         }
         count += s.persons.length;
       } else if (s.built) {

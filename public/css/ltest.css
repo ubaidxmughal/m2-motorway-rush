@@ -345,45 +345,49 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 
 #load-note { font-size: 12px; color: #ffd766; margin-top: 10px; text-align: center; min-height: 16px; }
 
-/* Mirrors only from the driver's seat, at the size you actually see them */
+/* Live 3D Car Mirrors (visible in all driving cameras when enabled) */
 #mirrors-layer {
   position: fixed; inset: 0;
   pointer-events: none; z-index: 15;
-  display: none;
 }
-#mirrors-layer.cabin { display: block; }
 .mirror-frame {
   position: fixed;
-  border: 6px solid #141618;
-  box-shadow: 0 0 0 1px #3a3d42, inset 0 0 10px rgba(0,0,0,0.45);
+  border: 5px solid #141618;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.16), inset 0 0 10px rgba(0,0,0,0.45);
   overflow: hidden;
   background: #0b0c0e;
 }
 .mirror-frame::after {
   content: '';
   position: absolute; inset: 0;
-  background: linear-gradient(160deg, rgba(255,255,255,0.16) 0%, transparent 38%, rgba(0,0,0,0.18) 100%);
+  background: linear-gradient(160deg, rgba(255,255,255,0.14) 0%, transparent 36%, rgba(0,0,0,0.18) 100%);
   pointer-events: none;
 }
-.mirror-tag { display: none; }
+.mirror-tag {
+  position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+  font-size: 8.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+  color: rgba(255,255,255,0.82);
+  background: rgba(8, 12, 16, 0.58);
+  padding: 1px 6px; border-radius: 4px;
+  white-space: nowrap; pointer-events: none; z-index: 2;
+}
 .mirror-rear {
   top: 13vh; left: 50%; transform: translateX(-50%);
-  width: 168px; height: 52px;
-  border-radius: 5px;
-  border-width: 5px;
+  width: 192px; height: 58px;
+  border-radius: 6px;
 }
 .mirror-side {
   top: 38vh;
-  width: 132px; height: 82px;
-  border-radius: 8px;
+  width: 146px; height: 90px;
+  border-radius: 9px;
 }
-.mirror-side.left { left: 3.5vw; }
-.mirror-side.right { right: 3.5vw; }
+.mirror-side.left { left: 2.8vw; }
+.mirror-side.right { right: 2.8vw; }
 .rev-guides {
   position: absolute; inset: 0;
   opacity: 0; transition: opacity 0.2s ease;
-  border-bottom: 2px dashed rgba(239, 68, 68, 0.7);
-  background: linear-gradient(to top, rgba(239,68,68,0.12), transparent 55%);
+  border-bottom: 2px dashed rgba(239, 68, 68, 0.78);
+  background: linear-gradient(to top, rgba(239,68,68,0.14), transparent 55%);
 }
 #mirrors-layer.in-reverse .rev-guides { opacity: 1; }
 
@@ -392,7 +396,7 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   #steer-hud { display: none; }
   #minimap { width: 112px; height: 112px; }
   .badge-sub { display: none; }
-  .mirror-side { width: 96px; height: 62px; top: 34vh; }
-  .mirror-rear { width: 120px; height: 40px; top: 12vh; }
+  .mirror-side { width: 104px; height: 66px; top: 34vh; }
+  .mirror-rear { width: 134px; height: 44px; top: 12vh; }
   #howto { width: 220px; bottom: 168px; font-size: 11px; }
 }

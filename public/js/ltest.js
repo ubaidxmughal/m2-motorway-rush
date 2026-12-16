@@ -83,14 +83,51 @@ const CAM_MODES = [
 ];
 
 // ---- Test Definitions ----
-const TEST_ORDER = ['lshape', 'parallel', 'bay', 'slalom', 'threepoint'];
+const TEST_ORDER = ['theory', 'lshape', 'parallel', 'bay', 'slalom', 'threepoint'];
 const TESTS = {
-  lshape:     { name: 'L-Shape Reverse',  short: 'L-Shape',       stages: 2, allowAdjust: false, examinerPos: [6.2, 2.5] },
-  parallel:   { name: 'Parallel Parking', short: 'Parallel Park', stages: 2, allowAdjust: true,  examinerPos: [-5.2, 0] },
-  bay:        { name: 'Reverse Bay Park', short: 'Reverse Bay',   stages: 2, allowAdjust: true,  examinerPos: [-8.2, 0] },
-  slalom:     { name: 'S-Curve Slalom',   short: 'S-Curve',       stages: 1, allowAdjust: false, examinerPos: [-7.5, 0] },
-  threepoint: { name: '3-Point Turn',     short: '3-Point Turn',  stages: 2, allowAdjust: true,  examinerPos: [-6.8, 0] },
+  theory:     { name: 'Theory & Sign Test', short: 'Theory',       stages: 1, allowAdjust: true,  examinerPos: [6.2, 2.5] },
+  lshape:     { name: 'L-Shape Reverse',    short: 'L-Shape',       stages: 2, allowAdjust: false, examinerPos: [6.2, 2.5] },
+  parallel:   { name: 'Parallel Parking',   short: 'Parallel Park', stages: 2, allowAdjust: true,  examinerPos: [-5.2, 0] },
+  bay:        { name: 'Reverse Bay Park',   short: 'Reverse Bay',   stages: 2, allowAdjust: true,  examinerPos: [-8.2, 0] },
+  slalom:     { name: 'S-Curve Slalom',     short: 'S-Curve',       stages: 1, allowAdjust: false, examinerPos: [-7.5, 0] },
+  threepoint: { name: '3-Point Turn',       short: '3-Point Turn',  stages: 2, allowAdjust: true,  examinerPos: [-6.8, 0] },
 };
+
+// ---- Pakistan DLIMS Theory & Road Sign Question Bank ----
+const SIGN_SVGS = {
+  stop: `<svg viewBox="0 0 100 100"><polygon points="30,6 70,6 94,30 94,70 70,94 30,94 6,70 6,30" fill="#dc2626" stroke="#fff" stroke-width="5"/><text x="50" y="59" text-anchor="middle" fill="#fff" font-size="26" font-weight="900" font-family="sans-serif">STOP</text></svg>`,
+  giveway: `<svg viewBox="0 0 100 100"><polygon points="50,92 8,14 92,14" fill="#fff" stroke="#dc2626" stroke-width="10" stroke-linejoin="round"/></svg>`,
+  nouturn: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#fff" stroke="#dc2626" stroke-width="10"/><path d="M64,72 V42 A14,14 0 0 0 36,42 V60" fill="none" stroke="#111" stroke-width="8" stroke-linecap="round"/><polygon points="26,54 46,54 36,70" fill="#111"/><line x1="20" y1="20" x2="80" y2="80" stroke="#dc2626" stroke-width="9"/></svg>`,
+  speed120: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#fff" stroke="#dc2626" stroke-width="10"/><text x="50" y="61" text-anchor="middle" fill="#111" font-size="33" font-weight="900" font-family="sans-serif">120</text></svg>`,
+  nopark: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#1d4ed8" stroke="#dc2626" stroke-width="10"/><line x1="20" y1="20" x2="80" y2="80" stroke="#dc2626" stroke-width="10"/></svg>`,
+  noentry: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#dc2626" stroke="#fff" stroke-width="4"/><rect x="18" y="41" width="64" height="18" rx="3" fill="#fff"/></svg>`,
+  roundabout: `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#1d4ed8" stroke="#fff" stroke-width="4"/><circle cx="50" cy="50" r="22" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="36 10"/><polygon points="48,20 58,28 46,34" fill="#fff"/></svg>`,
+  pedestrian: `<svg viewBox="0 0 100 100"><polygon points="50,8 93,86 7,86" fill="#fff" stroke="#dc2626" stroke-width="9" stroke-linejoin="round"/><circle cx="50" cy="37" r="6" fill="#111"/><path d="M50,45 L50,62 M50,50 L40,58 M50,50 L60,57 M50,62 L42,76 M50,62 L58,76" stroke="#111" stroke-width="5" stroke-linecap="round"/></svg>`,
+};
+
+const THEORY_BANK = [
+  { sign: 'stop', q: 'What does this octagonal red road sign mean?', opts: ['Slow down and honk', 'Come to a complete stop before the line', 'No entry for heavy vehicles', 'Parking allowed for 5 minutes'], ans: 1, exp: 'A STOP sign requires you to bring your vehicle to a complete halt before the stop line and give way.' },
+  { sign: 'giveway', q: 'What must you do when you see this inverted triangle sign?', opts: ['Speed up to merge first', 'Give way to traffic on the major road', 'Stop and turn off engine', 'Turn left only'], ans: 1, exp: 'The inverted triangle is the Give Way (Yield) sign — let priority traffic pass before entering.' },
+  { sign: 'nouturn', q: 'What does this traffic sign prohibit?', opts: ['No overtaking', 'No left turn', 'No U-turn', 'Two-way traffic'], ans: 2, exp: 'This regulatory sign strictly prohibits making a U-turn at this location.' },
+  { sign: 'speed120', q: 'On Pakistan Motorways (like M-2), what is this sign indicating for cars?', opts: ['Minimum speed 120 km/h', 'Maximum speed limit 120 km/h', 'Distance to next toll plaza', 'Highway route number 120'], ans: 1, exp: 'A red-bordered circular sign with a number sets the maximum legal speed limit (120 km/h for cars on M-2).' },
+  { sign: 'nopark', q: 'What does this blue-and-red circular sign mean?', opts: ['No Parking', 'No Stopping at any time', 'Roundabout ahead', 'One-way street'], ans: 0, exp: 'A single red diagonal bar across a blue circle means No Parking.' },
+  { sign: 'noentry', q: 'What does a red circle with a white horizontal bar mean?', opts: ['Toll plaza ahead', 'No Entry for all vehicles', 'Road closed for repairs only', 'End of speed limit'], ans: 1, exp: 'This is the universal No Entry sign — do not drive past it.' },
+  { sign: 'roundabout', q: 'Approaching this blue circular sign in Pakistan, who has priority?', opts: ['Traffic already inside the roundabout (from your right)', 'Vehicles entering from the left', 'The fastest vehicle', 'Heavy trucks only'], ans: 0, exp: 'In Pakistan (left-hand traffic), give way to traffic already circulating in the roundabout approaching from your right.' },
+  { sign: 'pedestrian', q: 'What does this red triangular warning sign indicate?', opts: ['School bus stop', 'Pedestrian crossing ahead — slow down', 'No walking allowed', 'Jogging track'], ans: 1, exp: 'Red triangular signs warn of hazards ahead; here, watch for pedestrians crossing.' },
+  { q: 'In Pakistan, which side of the road must you normally drive on?', opts: ['Right side', 'Left side', 'Center lane always', 'Whichever lane is empty'], ans: 1, exp: 'Pakistan follows left-hand traffic — always keep to the left except when overtaking.' },
+  { q: 'Which side should you normally overtake another vehicle from in Pakistan?', opts: ['From the left', 'From the right', 'From the hard shoulder', 'Either side'], ans: 1, exp: 'Always overtake from the right-hand side after checking mirrors and blind spots.' },
+  { q: 'When is it legal to drive on the Motorway hard shoulder (emergency lane)?', opts: ['To beat traffic jams', 'To overtake slow trucks', 'Only in a genuine breakdown or emergency', 'Whenever driving under 60 km/h'], ans: 2, exp: 'The hard shoulder is strictly reserved for emergencies and emergency vehicles.' },
+  { q: 'What does a flashing amber (yellow) traffic light mean?', opts: ['Race through before red', 'Proceed with caution and give way if needed', 'Stop permanently', 'Turn right only'], ans: 1, exp: 'A flashing amber light means slow down, check carefully, and proceed with caution.' },
+  { q: 'Before changing lanes or turning, what is the correct mirror-signal routine?', opts: ['Turn first, then signal', 'Honk twice and swerve', 'Check mirrors, signal early, check blind spot, then maneuver', 'Flash headlights continuously'], ans: 2, exp: 'Mirrors → Signal → Blind spot → Maneuver keeps everyone safe.' },
+  { q: 'When driving in heavy fog on the M-2 Motorway, what should you do?', opts: ['Use high-beam headlights', 'Use low-beam / fog lights, slow down, and keep extra distance', 'Drive closely behind a truck', 'Turn off all lights'], ans: 1, exp: 'High beams reflect off fog and blind you; use low beams/fog lights and increase following distance.' },
+  { q: 'Who is legally required to wear a seatbelt in a moving car?', opts: ['Only the driver on motorways', 'Driver and front passenger at all times', 'Only learner drivers', 'Only in rainy weather'], ans: 1, exp: 'Driver and front-seat passengers must wear seatbelts at all times for safety and by law.' },
+];
+
+const THEORY_PASS_SCORE = 8;
+let theoryQs = [];
+let theoryIdx = 0;
+let theoryScore = 0;
+let theoryAnswered = false;
 
 const STORAGE_PASSED = 'dlims-passed-tests';
 const STORAGE_NAME = 'dlims-driver-name';
@@ -1795,7 +1832,107 @@ function startPromptForTest() {
     : `Drive forward and stop with the whole car inside the box at the end. Do not touch a cone or the yellow line. You have ${t0}.`;
 }
 
+function startTheoryTest() {
+  running = false;
+  testFinished = false;
+  resultTimer = 0;
+  startOverlay.classList.add('hidden');
+  resultOverlay.classList.add('hidden');
+  howto.classList.add('hidden');
+  document.getElementById('theory-overlay').classList.remove('hidden');
+
+  theoryQs = [...THEORY_BANK].sort(() => Math.random() - 0.5).slice(0, 10);
+  theoryIdx = 0;
+  theoryScore = 0;
+  theoryAnswered = false;
+  renderTheoryQuestion();
+}
+
+function renderTheoryQuestion() {
+  const q = theoryQs[theoryIdx];
+  theoryAnswered = false;
+  document.getElementById('theory-progress').textContent = `Q ${theoryIdx + 1} / ${theoryQs.length} · Score ${theoryScore}`;
+  document.getElementById('theory-bar').style.width = `${(theoryIdx / theoryQs.length) * 100}%`;
+
+  const signWrap = document.getElementById('theory-sign-wrap');
+  if (q.sign && SIGN_SVGS[q.sign]) {
+    signWrap.innerHTML = SIGN_SVGS[q.sign];
+    signWrap.classList.remove('hidden');
+  } else {
+    signWrap.innerHTML = '';
+    signWrap.classList.add('hidden');
+  }
+
+  document.getElementById('theory-q').textContent = q.q;
+  const optsEl = document.getElementById('theory-opts');
+  optsEl.innerHTML = '';
+  q.opts.forEach((text, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'theory-opt';
+    b.textContent = `${String.fromCharCode(65 + i)}. ${text}`;
+    b.addEventListener('click', () => answerTheory(i, b));
+    optsEl.appendChild(b);
+  });
+
+  const fb = document.getElementById('theory-feedback');
+  fb.className = 'theory-feedback hidden';
+  fb.textContent = '';
+  const nextBtn = document.getElementById('btn-theory-next');
+  nextBtn.classList.add('hidden');
+  nextBtn.textContent = theoryIdx === theoryQs.length - 1 ? 'See Results →' : 'Next Question →';
+}
+
+function answerTheory(choice, clickedBtn) {
+  if (theoryAnswered) return;
+  theoryAnswered = true;
+  const q = theoryQs[theoryIdx];
+  const btns = [...document.querySelectorAll('#theory-opts .theory-opt')];
+  btns.forEach(b => { b.disabled = true; });
+  const ok = choice === q.ans;
+  if (ok) {
+    theoryScore++;
+    clickedBtn.classList.add('correct');
+    playStageDone();
+  } else {
+    clickedBtn.classList.add('wrong');
+    btns[q.ans]?.classList.add('correct');
+    playTone(190, 0.16, 'sawtooth', 0.12);
+  }
+  document.getElementById('theory-progress').textContent = `Q ${theoryIdx + 1} / ${theoryQs.length} · Score ${theoryScore}`;
+  document.getElementById('theory-bar').style.width = `${((theoryIdx + 1) / theoryQs.length) * 100}%`;
+  const fb = document.getElementById('theory-feedback');
+  fb.textContent = (ok ? 'Correct! ' : 'Incorrect. ') + q.exp;
+  fb.className = `theory-feedback ${ok ? 'good' : 'bad'}`;
+  document.getElementById('btn-theory-next').classList.remove('hidden');
+}
+
+function finishTheoryTest() {
+  document.getElementById('theory-overlay').classList.add('hidden');
+  const passed = theoryScore >= THEORY_PASS_SCORE;
+  elapsed = 0;
+  conesHit = 0;
+  testFinished = true;
+  if (passed) {
+    savePassedTest('theory');
+    playPass();
+  } else {
+    playFail();
+  }
+  const msg = passed
+    ? `Scored ${theoryScore}/${theoryQs.length} (${Math.round((theoryScore / theoryQs.length) * 100)}%). Theory & Sign Test cleared!`
+    : `Scored ${theoryScore}/${theoryQs.length}. You need at least ${THEORY_PASS_SCORE}/${theoryQs.length} (80%) to pass.`;
+  fillResult(passed, msg);
+  document.getElementById('res-time').textContent = `${theoryScore}/${theoryQs.length}`;
+  resultOverlay.classList.remove('hidden');
+}
+
 function resetTest() {
+  if (activeTest === 'theory') {
+    startTheoryTest();
+    return;
+  }
+  document.getElementById('theory-overlay').classList.add('hidden');
   buildTrack();
   resetCarPose();
   elapsed = 0;
@@ -2028,19 +2165,19 @@ function downloadLicense() {
   g.fillRect(60, 425, 880, 95);
   g.fillStyle = '#ffd766';
   g.font = '800 14px sans-serif';
-  g.fillText('PRACTICAL DRIVING TESTS CLEARED:', 80, 456);
+  g.fillText('DRIVING LICENSE EXAMS CLEARED:', 80, 456);
   let bx = 80;
   for (const id of TEST_ORDER) {
     const ok = passedTests.has(id);
     g.fillStyle = ok ? 'rgba(34,197,94,0.28)' : 'rgba(255,255,255,0.08)';
-    g.fillRect(bx, 470, 162, 34);
+    g.fillRect(bx, 470, 134, 34);
     g.strokeStyle = ok ? '#86efac' : 'rgba(255,255,255,0.18)';
     g.lineWidth = 1.5;
-    g.strokeRect(bx, 470, 162, 34);
+    g.strokeRect(bx, 470, 134, 34);
     g.fillStyle = ok ? '#86efac' : '#94a3b8';
-    g.font = '800 14px sans-serif';
-    g.fillText((ok ? '✓ ' : '• ') + TESTS[id].short, bx + 12, 492);
-    bx += 172;
+    g.font = '800 13px sans-serif';
+    g.fillText((ok ? '✓ ' : '• ') + TESTS[id].short, bx + 10, 492);
+    bx += 142;
   }
 
   // Footer
@@ -2638,6 +2775,18 @@ document.getElementById('btn-next-test')?.addEventListener('click', () => {
   }
 });
 document.getElementById('btn-download-lic')?.addEventListener('click', downloadLicense);
+document.getElementById('btn-theory-next')?.addEventListener('click', () => {
+  if (theoryIdx < theoryQs.length - 1) {
+    theoryIdx++;
+    renderTheoryQuestion();
+  } else {
+    finishTheoryTest();
+  }
+});
+document.getElementById('btn-theory-quit')?.addEventListener('click', () => {
+  document.getElementById('theory-overlay').classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+});
 
 const driverNameInput = document.getElementById('driver-name-input');
 const btnViewLicense = document.getElementById('btn-view-license');
@@ -2702,9 +2851,14 @@ function syncRules() {
   const time = d.time >= 120 ? '2 minutes' : `${d.time} seconds`;
   if (selectedMode === 'exam') {
     ol.innerHTML = `
-      <li>Complete all <b>5 practical tests</b> in order: L-Shape → Parallel Parking → Reverse Bay → S-Curve → 3-Point Turn.</li>
-      <li>Touch zero cones and stay inside the yellow lines. Limit is <b>${time}</b> per test.</li>
-      <li>Pass all 5 tests to earn and download your official <b>Pakistan DLIMS Smart Driving License</b>!</li>`;
+      <li>Start with the <b>Theory &amp; Sign Test</b> (8/10 to pass), then clear all <b>5 practical tests</b>: L-Shape → Parallel Parking → Reverse Bay → S-Curve → 3-Point Turn.</li>
+      <li>Touch zero cones and stay inside the yellow lines. Limit is <b>${time}</b> per practical test.</li>
+      <li>Pass all 6 exams to earn and download your official <b>Pakistan DLIMS Smart Driving License</b>!</li>`;
+  } else if (activeTest === 'theory') {
+    ol.innerHTML = `
+      <li>Answer <b>10 multiple-choice questions</b> on Pakistani road signs and traffic rules.</li>
+      <li>Score at least <b>8 / 10 (80%)</b> to pass the DLIMS Theory &amp; Sign Test.</li>
+      <li>Instant feedback explains each rule after you answer.</li>`;
   } else if (activeTest === 'parallel') {
     ol.innerHTML = `
       <li>Drive forward in <b>D</b> into the blue <b>PULL UP</b> zone past the roadside bay.</li>
@@ -2806,6 +2960,7 @@ function animate(now) {
   const showMirrors = mirrorsOn
     && startOverlay.classList.contains('hidden')
     && resultOverlay.classList.contains('hidden')
+    && document.getElementById('theory-overlay').classList.contains('hidden')
     && !document.body.classList.contains('cine-on');
   mirrorsLayer.classList.toggle('hidden', !showMirrors);
 

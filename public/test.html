@@ -130,9 +130,10 @@
       <div class="section-label">Select Driving Test</div>
       <div class="test-grid" id="test-grid">
         <button class="test-opt full active" data-test="exam" type="button">
-          <b>Full License Exam (All 5 Tests)</b>
-          <small>L-Shape → Parallel Park → Reverse Bay → S-Curve → 3-Point Turn · Earn Official License</small>
+          <b>Full License Exam (Theory + All 5 Practicals)</b>
+          <small>Theory Test → L-Shape → Parallel Park → Reverse Bay → S-Curve → 3-Point Turn · Earn Official License</small>
         </button>
+        <button class="test-opt" data-test="theory" type="button"><b>0. Theory &amp; Sign Test</b><small>10 MCQs · 8/10 to pass</small></button>
         <button class="test-opt" data-test="lshape" type="button"><b>1. L-Shape Reverse</b><small>Forward &amp; reverse L-bend</small></button>
         <button class="test-opt" data-test="parallel" type="button"><b>2. Parallel Parking</b><small>Curbside bay between cones</small></button>
         <button class="test-opt" data-test="bay" type="button"><b>3. Reverse Bay Park</b><small>90° perpendicular reverse</small></button>
@@ -195,6 +196,31 @@
       <div class="actions">
         <button id="btn-start" class="btn-primary" type="button" disabled>Loading 3D Models...</button>
         <a href="/" class="btn-ghost">Back to M-2</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theory & Road Sign Test Overlay -->
+  <div id="theory-overlay" class="overlay hidden">
+    <div class="card theory-card">
+      <div class="card-head">
+        <div>
+          <h1>DLIMS Theory &amp; Sign Test</h1>
+          <div class="sub">Pakistan Traffic Police Written Exam · <span class="ur">ٹریفک سائن ٹیسٹ</span></div>
+        </div>
+        <div class="pk-pill" id="theory-progress">Q 1 / 10</div>
+      </div>
+
+      <div class="theory-bar-wrap"><div class="theory-bar" id="theory-bar"></div></div>
+
+      <div class="theory-sign-wrap hidden" id="theory-sign-wrap"></div>
+      <div class="theory-q" id="theory-q">Loading question...</div>
+      <div class="theory-opts" id="theory-opts"></div>
+      <div class="theory-feedback hidden" id="theory-feedback"></div>
+
+      <div class="actions">
+        <button id="btn-theory-next" class="btn-primary hidden" type="button">Next Question →</button>
+        <button id="btn-theory-quit" class="btn-ghost" type="button">Back to Menu</button>
       </div>
     </div>
   </div>

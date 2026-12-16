@@ -425,6 +425,51 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   background: rgba(255,255,255,0.08); color: #9ab8a5; border: 1px solid rgba(255,255,255,0.12);
 }
 .lic-badge.done { background: rgba(34,197,94,0.22); color: #86efac; border-color: rgba(134,239,172,0.45); }
+
+/* ---- Theory & Road Sign Test ---- */
+.theory-card { max-width: 560px; }
+.theory-bar-wrap {
+  height: 7px; border-radius: 999px; background: rgba(255,255,255,0.1);
+  overflow: hidden; margin-bottom: 16px;
+}
+.theory-bar {
+  height: 100%; width: 0%; border-radius: 999px;
+  background: linear-gradient(90deg, #16a34a, #ffd766);
+  transition: width 0.25s ease;
+}
+.theory-sign-wrap {
+  display: flex; justify-content: center; align-items: center;
+  margin: 4px 0 14px;
+}
+.theory-sign-wrap svg {
+  width: 112px; height: 112px;
+  filter: drop-shadow(0 8px 18px rgba(0,0,0,0.45));
+}
+.theory-q {
+  font-size: 16px; font-weight: 800; line-height: 1.4; color: #fff;
+  margin-bottom: 14px;
+}
+.theory-opts { display: flex; flex-direction: column; gap: 8px; }
+.theory-opt {
+  width: 100%; text-align: left;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 12px; padding: 11px 14px;
+  color: #e6f2ea; font-size: 13.5px; font-weight: 600;
+  cursor: pointer; transition: all 0.14s ease;
+}
+.theory-opt:hover:not(:disabled) { background: rgba(255,255,255,0.12); border-color: rgba(255,215,102,0.5); }
+.theory-opt:disabled { cursor: default; }
+.theory-opt.correct { background: rgba(22,163,74,0.35); border-color: #4ade80; color: #fff; }
+.theory-opt.wrong { background: rgba(220,38,38,0.35); border-color: #f87171; color: #fff; }
+.theory-feedback {
+  margin-top: 12px; padding: 10px 13px; border-radius: 11px;
+  font-size: 12.5px; line-height: 1.45; font-weight: 600;
+  background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+  color: #d9ecdf;
+}
+.theory-feedback.good { background: rgba(22,163,74,0.2); border-color: rgba(74,222,128,0.45); color: #bbf7d0; }
+.theory-feedback.bad { background: rgba(220,38,38,0.2); border-color: rgba(248,113,113,0.45); color: #fecaca; }
 .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .stat-item { background: rgba(0,0,0,0.28); border-radius: 10px; padding: 10px; text-align: center; }
 .stat-item small { display: block; font-size: 10px; color: #a7c9b3; text-transform: uppercase; letter-spacing: 0.08em; }

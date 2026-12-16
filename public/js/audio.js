@@ -45,6 +45,12 @@ const ECHAR = {
   tractor: C({ on: 'diesel', idle: 650, red: 2600, pitch: 0.62, bass: 3, bright: 0.7, gain: 1, cruise: 0.6 }),
   bike70: C({ on: 'bike', idle: 1500, red: 8500, pitch: 1.0, bass: -4, bright: 1.1, gain: 0.8 }),
   bike1000: C({ on: 'sbike', idle: 1200, red: 11000, bass: -1, bright: 1.1, gain: 0.95 }),
+  acty: C({ on: 'small', idle: 950, red: 5800, pitch: 0.98, bass: 0, gain: 0.92 }),
+  golf_gti: C({ on: 'sport', off: 'sedan', idle: 830, red: 6800, pitch: 1.03, bass: 1, bright: 1.05, gain: 0.95 }),
+  supra: C({ on: 'sport', off: 'sedan', idle: 780, red: 7200, pitch: 1.0, bass: 2, bright: 1.08, gain: 1 }),
+  mclaren: C({ on: 'sport', idle: 900, red: 8500, pitch: 1.05, bass: 3, bright: 1.12, gain: 1.05 }),
+  h2rr: C({ on: 'sbike', idle: 1300, red: 13000, pitch: 1.08, bass: 0, bright: 1.2, gain: 1.0 }),
+  elantra: C({ on: 'sport', off: 'sedan', idle: 900, red: 7200, pitch: 1.04, bass: 2, bright: 1.12, gain: 1.05 }),
 };
 const echar = (model, kind) => ECHAR[model] || (kind === 'bike70' ? ECHAR.bike70 : kind === 'bike1000' ? ECHAR.bike1000 : ECHAR.corolla);
 // game rpm (0.15 idle .. ~1.05) -> real rpm for a character

@@ -245,12 +245,24 @@ const SEATS = {
   truck: { floor: 1.0, s: 1, drv: [0.55, -3.9], pas: [-0.5, -3.9], rear: [] },
   tanker: { floor: 1.0, s: 1, drv: [0.55, -4.3], pas: [-0.5, -4.3], rear: [] },
   tractor: { floor: 1.14, s: 1, drv: [0, -2.0], pas: null, rear: [] },
+  acty: { floor: 0.45, s: 0.94, drv: [0.3, -0.65], pas: [-0.3, -0.65], rear: [] },
+  mclaren: { floor: 0.12, s: 0.98, drv: [0.36, -0.15], pas: [-0.36, -0.15], rear: [] },
+  supra: { floor: 0.14, s: 0.98, drv: [0.36, -0.12], pas: [-0.36, -0.12], rear: [] },
+  golf_gti: { floor: 0.16, s: 0.98, drv: [0.35, -0.08], pas: [-0.35, -0.08], rear: [[-0.35, 0.92], [0.35, 0.92]] },
+  elantra: { floor: 0.15, s: 0.98, drv: [0.35, -0.05], pas: [-0.35, -0.05], rear: [[-0.35, 0.95], [0.35, 0.95]] },
 };
 export const SEAT_TABLE = SEATS;
-// [people] merge: the real truck/tanker GLBs (orchestrator) have taller cabs than the procedural ones
+// [people] merge: the real truck/tanker GLBs (orchestrator) have taller cabs than the procedural ones;
+// tuned per-GLB seat positions so drivers sit inside the cabin with hands reaching the steering wheel
 const GLB_SEATS = {
   truck: { floor: 1.45, s: 1, drv: [0.5, -3.35], pas: [-0.5, -3.35], rear: [] },
   tanker: null, // GLB tanker is ~1.5 m wide (undersized cab): nobody fits, leave it empty
+  tractor: { floor: 0.65, s: 1, drv: [0, 0.44], pas: null, rear: [] }, // MF 35 solo seat with hands at steering wheel
+  acty: { floor: 0.36, s: 0.92, drv: [0.31, -0.68], pas: [-0.31, -0.68], rear: [] },
+  mclaren: { floor: 0.04, s: 0.86, drv: [0.38, 0.05], pas: [-0.38, 0.05], rear: [] },
+  supra: { floor: 0.08, s: 0.88, drv: [0.36, 0.12], pas: [-0.36, 0.12], rear: [] },
+  golf_gti: { floor: 0.18, s: 0.95, drv: [0.35, -0.15], pas: [-0.35, -0.15], rear: [[-0.35, 0.82], [0.35, 0.82]] },
+  elantra: { floor: 0.14, s: 0.94, drv: [0.35, 0.08], pas: [-0.35, 0.08], rear: [[-0.35, 1.05], [0.35, 1.05]] },
 };
 
 // fixed mix: men drive (9 in 10), families ride along

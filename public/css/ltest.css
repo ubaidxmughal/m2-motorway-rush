@@ -217,6 +217,7 @@ html, body {
 
 .car-grid {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  max-height: 210px; overflow-y: auto; padding-right: 4px;
 }
 .car-opt {
   background: rgba(255,255,255,0.05);

@@ -53,11 +53,17 @@ const CAR_META = {
   alto:        { name: 'Suzuki Alto',         wheelbase: 2.46, maxSteer: 0.68, accel: 5.0, maxSpeed: 11.0 },
   cultus:      { name: 'Suzuki Cultus',       wheelbase: 2.43, maxSteer: 0.64, accel: 5.2, maxSpeed: 11.5 },
   bolan:       { name: 'Suzuki Bolan',        wheelbase: 1.84, maxSteer: 0.70, accel: 4.4, maxSpeed: 10.0 },
+  acty:        { name: 'Honda Acty',          wheelbase: 1.90, maxSteer: 0.70, accel: 4.5, maxSpeed: 10.0 },
+  city:        { name: 'Honda City',          wheelbase: 2.60, maxSteer: 0.61, accel: 5.4, maxSpeed: 12.0 },
   corolla:     { name: 'Toyota Corolla',      wheelbase: 2.70, maxSteer: 0.60, accel: 5.5, maxSpeed: 12.0 },
   civic:       { name: 'Honda Civic',         wheelbase: 2.73, maxSteer: 0.58, accel: 5.8, maxSpeed: 12.5 },
-  city:        { name: 'Honda City',          wheelbase: 2.60, maxSteer: 0.61, accel: 5.4, maxSpeed: 12.0 },
+  elantra:     { name: 'Hyundai Elantra N',   wheelbase: 2.72, maxSteer: 0.59, accel: 6.2, maxSpeed: 13.0 },
+  golf_gti:    { name: 'VW Golf GTI',         wheelbase: 2.63, maxSteer: 0.62, accel: 6.0, maxSpeed: 13.0 },
+  supra:       { name: 'Toyota Supra',        wheelbase: 2.47, maxSteer: 0.60, accel: 6.5, maxSpeed: 13.5 },
+  mclaren:     { name: 'McLaren P1',          wheelbase: 2.67, maxSteer: 0.58, accel: 7.0, maxSpeed: 14.0 },
   fortuner:    { name: 'Toyota Fortuner',     wheelbase: 2.75, maxSteer: 0.57, accel: 5.4, maxSpeed: 11.5 },
   landcruiser: { name: 'Toyota Land Cruiser', wheelbase: 2.85, maxSteer: 0.56, accel: 5.6, maxSpeed: 12.0 },
+  tractor:     { name: 'Massey Tractor',      wheelbase: 2.15, maxSteer: 0.58, accel: 3.4, maxSpeed: 8.5 },
 };
 
 const DIFFS = {
@@ -909,10 +915,39 @@ function measureBody(v) {
   bodyExt.top = Math.max(box.max.y, 1);
 }
 
+// Ensure the car's tyres sit strictly flush on y = 0 (prefers wheel meshes when present so stray body bits cannot lift it).
+function groundCar(v) {
+  v.root.position.set(0, 0, 0);
+  v.root.rotation.set(0, 0, 0);
+  v.pivot.rotation.set(0, 0, 0);
+  v.root.updateMatrixWorld(true);
+  let wheelMinY = Infinity;
+  const p = new THREE.Vector3();
+  v.model.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.skeleton?.bones?.some((b) => b.userData?.wheel)) return;
+    const pos = o.geometry?.attributes?.position;
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld);
+      if (p.y < wheelMinY) wheelMinY = p.y;
+    }
+  });
+  let minY = wheelMinY;
+  if (!isFinite(minY)) {
+    const box = new THREE.Box3().setFromObject(v.model, true);
+    if (!box.isEmpty()) minY = box.min.y;
+  }
+  if (isFinite(minY) && Math.abs(minY) > 1e-4) {
+    v.model.position.y -= minY;
+    v.root.updateMatrixWorld(true);
+  }
+}
+
 async function spawnCar() {
   if (car.view) scene.remove(car.view.root);
   await loadHd(selectedCar).catch(() => {});
   const v = makeVehicle(selectedCar, selectedColor, { hd: true });
+  groundCar(v);
   attachCarLights(v);
   car.view = v;
   // Real body size from the vehicle spec. The 3D mesh is scaled to this length;

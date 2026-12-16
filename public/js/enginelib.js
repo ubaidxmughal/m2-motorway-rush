@@ -28,7 +28,8 @@ export const ENGINES = {
   // 1000 cc inline four superbike: raspy scream
   bike1000: P({ ...even(4), idle: 1300, red: 12500, form: [[240, 5, 1.0], [520, 5, 0.9], [1050, 4, 0.8]], lp0: 1500, lpLoad: 3600, lpRpm: 3200, gl: 0.3, pipeMs: 1.4, fb: 0.32, comb: 0.55, combF: 2400, tick: 0.06, tickF: 4500, intake: 0.16, inF: 1800, jit: 0.025, wob: 0.01, drive: 1.5, out: 0.45 }),
 };
-const MAP = { mehran: 'mehran', alto: 'alto', cultus: 'alto', bolan: 'mehran', corolla: 'corolla', city: 'corolla', civic: 'civic', police: 'civic', landcruiser: 'landcruiser', fortuner: 'diesel4', hilux: 'diesel4', hiace: 'diesel4', coach: 'diesel6', truck: 'diesel6', tanker: 'diesel6', tractor: 'tractor', bike70: 'bike70', bike1000: 'bike1000' };
+const MAP = { mehran: 'mehran', alto: 'alto', cultus: 'alto', bolan: 'mehran', corolla: 'corolla', city: 'corolla', civic: 'civic', police: 'civic', landcruiser: 'landcruiser', fortuner: 'diesel4', hilux: 'diesel4', hiace: 'diesel4', coach: 'diesel6', truck: 'diesel6', tanker: 'diesel6', tractor: 'tractor', bike70: 'bike70', bike1000: 'bike1000',
+  acty: 'alto', golf_gti: 'civic', supra: 'civic', mclaren: 'civic', elantra: 'civic', h2rr: 'bike1000' };
 export const engineKey = (model) => MAP[model] || 'corolla';
 export const engineProfile = (model) => ENGINES[engineKey(model)];
 // player rpm (0.15 idle .. 1.0 redline-ish) -> real rpm for a profile

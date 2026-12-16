@@ -221,6 +221,8 @@ const SPARK0 = [1, 0.95, 0.7, 1], SPARK1 = [1, 0.35, 0.05, 0];
 const FIRE0 = [1, 0.75, 0.25, 0.9], FIRE1 = [0.7, 0.12, 0.02, 0];
 const SMOKE0 = [0.12, 0.12, 0.12, 0.65], SMOKE1 = [0.35, 0.35, 0.36, 0];
 const GSMOKE0 = [0.85, 0.85, 0.85, 0.35], GSMOKE1 = [0.8, 0.8, 0.8, 0];
+const EXH0 = [0.82, 0.84, 0.88, 0.32], EXH1 = [0.78, 0.80, 0.84, 0];
+const DIESEL0 = [0.16, 0.16, 0.18, 0.52], DIESEL1 = [0.36, 0.36, 0.38, 0];
 const DUST0 = [0.65, 0.55, 0.4, 0.45], DUST1 = [0.6, 0.52, 0.4, 0];
 const NITRO0 = [0.55, 0.75, 1, 0.9], NITRO1 = [0.9, 0.25, 0.9, 0];
 const rnd = (a = 1) => (Math.random() * 2 - 1) * a;
@@ -260,6 +262,10 @@ export class Effects {
   smokePuff(x, y, z, size = 1, dark = true, vz = 0) {
     this.smoke.emit(x + rnd(0.4), y, z + rnd(0.4), rnd(0.6), 1.6 + Math.random() * 1.6, vz + rnd(0.6),
       2.2 + Math.random() * 2, size, size * 5.5, dark ? SMOKE0 : GSMOKE0, dark ? SMOKE1 : GSMOKE1, 0.3, 0.5);
+  }
+  exhaustPuff(x, y, z, vx = 0, vy = 0.6, vz = 0, size = 0.22, dark = false, life = 0.85) {
+    this.smoke.emit(x + rnd(0.03), y + rnd(0.02), z + rnd(0.03), vx + rnd(0.22), vy + Math.random() * 0.35, vz + rnd(0.22),
+      life * (0.8 + Math.random() * 0.4), size, size * 3.6, dark ? DIESEL0 : EXH0, dark ? DIESEL1 : EXH1, dark ? 0.55 : 0.35, 1.5);
   }
   firePuff(x, y, z, scale = 1) {
     this.fire.emit(x + rnd(0.5 * scale), y + Math.random() * 0.3, z + rnd(0.5 * scale), rnd(0.4), 2 + Math.random() * 2.5, rnd(0.4),

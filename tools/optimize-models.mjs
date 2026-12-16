@@ -32,7 +32,7 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer
 
 const require = createRequire(import.meta.url); // CommonJS image codecs for the no-sharp fallback
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CARS = ['mehran', 'alto', 'cultus', 'corolla', 'civic', 'city', 'police', 'fortuner', 'landcruiser', 'hilux', 'bolan', 'hiace', 'bike70', 'bike1000'];
+const CARS = ['mehran', 'alto', 'cultus', 'corolla', 'civic', 'city', 'police', 'fortuner', 'landcruiser', 'hilux', 'bolan', 'hiace', 'bike70', 'bike1000', 'mclaren', 'acty', 'supra', 'golf_gti', 'h2rr', 'elantra'];
 const BIG = ['coach', 'truck', 'tanker', 'tractor'];
 const ANIMALS = ['dog', 'donkey', 'horse', 'cart_donkey', 'cart_tanga'];
 const BUDGET = { car: 60000, big: 80000, animal: 20000, tree: 15000, other: 30000 };
@@ -249,6 +249,7 @@ function dropLogosAndStrays(doc) {
     }
     items.push({ node, b, tris: countMeshTris(mesh), vol: [0, 1, 2].reduce((v, k) => v * Math.max(b.max[k] - b.min[k], 1e-6), 1) });
   }
+  if (doc.getRoot().listSkins().length) return removed; // skinned meshes have unposed bounds; don't drop static parts as strays
   // group parts whose boxes touch (within 1% of the size); keep the group holding the biggest part
   const tol = 0.01 * diag;
   const parent = items.map((_, i) => i);

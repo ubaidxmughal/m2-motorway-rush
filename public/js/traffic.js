@@ -48,7 +48,7 @@ const SPEC = {
   coach: { w: 2.5, l: 12, v: [24, 28], a: 1.0, T: 1.5, max: 1 },
   truck: { w: 2.5, l: 9.2, v: [16, 21], a: 0.7, T: 1.8, max: 1 },
   tanker: { w: 2.5, l: 10, v: [16, 20], a: 0.6, T: 1.9, max: 0 },
-  tractor: { w: 2.3, l: 9.6, v: [7, 9], a: 0.6, T: 1.6, max: 0 },
+  tractor: { w: 1.75, l: 3.1, v: [7, 9], a: 0.6, T: 1.6, max: 0 },
 };
 const TYPES = Object.keys(SPEC);
 const TI = Object.fromEntries(TYPES.map((t, i) => [t, i]));
@@ -697,7 +697,7 @@ export class Traffic {
       a.ind = ind;
       seen.add(i);
       if (Math.abs(z - focusZ) < 45) this.near.push(a);
-      if (a.big && st === 1 && sim.ACC[i] > 0.12 && Math.abs(z - camZ) < 220) this.exhaust.push(a);
+      if (st === 1 && ((a.big && (sim.ACC[i] > 0.05 || sim.V[i] > 2) && Math.abs(z - camZ) < 220) || (!a.big && sim.ACC[i] > 0.2 && Math.abs(z - camZ) < 110))) this.exhaust.push(a);
     }
     for (const [i, a] of this.views) {
       if (!seen.has(i)) {

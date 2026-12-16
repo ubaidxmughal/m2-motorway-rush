@@ -258,7 +258,7 @@ function frame(now) {
     }
     updateCamera(rdt);
     hud(rdt);
-    const kind = player.spec.model === 'bike70' ? 'bike70' : player.spec.model === 'bike1000' ? 'bike1000' : 'car';
+    const kind = player.spec.model === 'bike70' ? 'bike70' : player.spec.model === 'bike1000' || player.spec.model === 'h2rr' ? 'bike1000' : 'car';
     sound.engine(player.rpm, inp.throttle * 0.8, kind, true, player.spec.stage | 0, 0, player.spec.model);
     sound.road?.(player.speed, player.braking && player.speed > 12 ? 0.6 : 0, player.scrape ? 1 : 0, 0);
     sound.horn?.(!!inp.horn, kind);

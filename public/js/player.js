@@ -23,7 +23,7 @@ export function createRiderPivot(view, sport, color) {
   pivot.position.y = 1.2;
   view.model.add(pivot);
   // [bikes] real rigged rider with a helmet, hands on the grips and feet on the pegs (bikerider.js)
-  const rider = new BikeRider(pivot, sport ? 'bike1000' : 'bike70', (view.type?.length || 0) * 97 + 13, color);
+  const rider = new BikeRider(pivot, view.type || (sport ? 'bike1000' : 'bike70'), (view.type?.length || 0) * 97 + 13, color);
   rider.setBox(model);
   view.rider = rider;
   pivot.userData.rider = rider;
@@ -49,7 +49,7 @@ export class Player {
     this.hw = this.view.w / 2;
     this.hl = this.view.l / 2;
     if (!this.isBike) seatVehicle(this.view, this.spec.model, 4242 + (this.view.type?.length || 0), { player: true, passengers: false }); // [people]
-    if (this.isBike) this.riderPivot = createRiderPivot(this.view, this.spec.model === 'bike1000', color);
+    if (this.isBike) this.riderPivot = createRiderPivot(this.view, this.spec.model === 'bike1000' || this.spec.model === 'h2rr', color);
     else if (this.isHorse) this.riderPivot = this.view.riderPivot; // [horse]
     this.spot = new THREE.SpotLight(0xfff1d6, 0, 180, 0.42, 0.55, 1.0);
     this.spot.position.set(0, 1.0, -this.hl);

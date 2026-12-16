@@ -44,7 +44,7 @@ export class Remotes {
     view.root.visible = false;
     this.scene.add(view.root);
     if (spec.kind !== 'bike' && spec.kind !== 'horse') seatVehicle(view, spec.model, [...String(p.id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7), {}); // [people] (no seats on horse/bike) [horse]
-    const rider = spec.kind === 'bike' ? createRiderPivot(view, spec.model === 'bike1000', p.color) : spec.kind === 'horse' ? view.riderPivot : null; // [horse]
+    const rider = spec.kind === 'bike' ? createRiderPivot(view, spec.model === 'bike1000' || spec.model === 'h2rr', p.color) : spec.kind === 'horse' ? view.riderPivot : null; // [horse]
     const tag = document.createElement('div');
     tag.className = 'tag';
     const dot = document.createElement('i');

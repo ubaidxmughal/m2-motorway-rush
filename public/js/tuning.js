@@ -17,7 +17,8 @@ import { applyHorseLooks } from './horse.js'; // [horse]
 // ---------------------------------------------------------------- catalogue
 export const START_MONEY = 60000;
 // price scale per vehicle: a Mehran Stage 1 is pocket money, a Land Cruiser Stage 3 is not
-export const PRICE_K = { cd70: 0.22, mehran: 0.35, alto: 0.45, cultus: 0.55, bolan: 0.4, city: 0.85, corolla: 1, civic: 1.25, superbike: 1.6, fortuner: 1.9, landcruiser: 2.4, horse: 0.3 };
+export const PRICE_K = { cd70: 0.22, mehran: 0.35, alto: 0.45, cultus: 0.55, bolan: 0.4, city: 0.85, corolla: 1, civic: 1.25, superbike: 1.6, fortuner: 1.9, landcruiser: 2.4, horse: 0.3,
+  acty: 0.38, tractor: 0.55, golf_gti: 1.35, supra: 1.85, mclaren: 3.2, elantra: 1.55, h2rr: 2.1 };
 
 // Multipliers per level. A full build ≈ +19% top speed, ≈ +31% acceleration, ≈ +23% grip.
 export const PERF = [

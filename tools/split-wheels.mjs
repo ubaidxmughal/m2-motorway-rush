@@ -31,7 +31,7 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = 1;
-const VEHICLES = ['mehran', 'alto', 'cultus', 'corolla', 'civic', 'city', 'police', 'fortuner', 'landcruiser', 'hilux', 'bolan', 'hiace', 'coach', 'truck', 'tanker'];
+const VEHICLES = ['mehran', 'alto', 'cultus', 'corolla', 'civic', 'city', 'police', 'fortuner', 'landcruiser', 'hilux', 'bolan', 'hiace', 'coach', 'truck', 'tanker', 'tractor', 'mclaren', 'acty', 'supra', 'golf_gti', 'elantra', 'h2rr', 'bike70', 'bike1000'];
 const CALIPER = /calip|callip/i;
 
 const argv = process.argv.slice(2);
@@ -69,24 +69,35 @@ async function split(key, cfg, src, out) {
   const doc = await io.read(src);
   const asset = doc.getRoot().getAsset();
   if (asset.extras?.wheels >= VERSION && !force) return console.log(`${key}: already split`);
-  if (doc.getRoot().listNodes().some((n) => /^wheel_/.test(n.getName()))) return console.log(`${key}: already has wheel nodes (use --from with the unsplit file)`);
+  if (doc.getRoot().listNodes().some((n) => n.getExtras()?.wheel)) return console.log(`${key}: already has wheel nodes (use --from with the unsplit file)`);
   const bytes0 = fs.statSync(src).size;
-  // plain float data in one frame: bake every node into its mesh (the optimiser's quantisation lives on the nodes)
-  await doc.transform(dequantize(), flatten());
+  // Vehicles don't play glTF animations (e.g. Sketchfab door-opening clips); strip them so flatten() can collapse
+  // every node hierarchy cleanly instead of leaving animated door/window children unflattened.
+  for (const anim of doc.getRoot().listAnimations()) anim.dispose();
+  const hasExistingSkins = doc.getRoot().listSkins().length > 0;
+  // plain float data in one frame: bake every unskinned node into its mesh (the optimiser's quantisation lives on the nodes)
+  if (!hasExistingSkins) await doc.transform(dequantize(), flatten());
+  else await doc.transform(dequantize());
   const scene = doc.getRoot().listScenes()[0];
+  // Snapshot world matrices BEFORE resetting any parent node's transform so child nodes never lose their parent matrix.
+  const worldMats = new Map(doc.getRoot().listNodes().map((n) => [n, n.getWorldMatrix().slice()]));
   for (const node of doc.getRoot().listNodes()) {
     let mesh = node.getMesh();
-    if (!mesh) continue;
+    if (!mesh || node.getSkin()) continue;
     if (mesh.listParents().filter((p) => p.propertyType === 'Node').length > 1) node.setMesh((mesh = mesh.clone()));
-    transformMesh(mesh, node.getWorldMatrix());
-    node.setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
+    transformMesh(mesh, worldMats.get(node));
+    if (!hasExistingSkins) node.setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
+    else {
+      scene.addChild(node);
+      node.setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
+    }
   }
 
   // ---- every triangle's connected piece, in the game frame (car faces -Z, up +Y, right +X)
   const prims = [];
   for (const node of doc.getRoot().listNodes()) {
     const mesh = node.getMesh();
-    if (mesh) for (const p of mesh.listPrimitives()) if (p.getMode() === 4 && p.getAttribute('POSITION')) prims.push({ node, mesh, p });
+    if (mesh && !node.getSkin()) for (const p of mesh.listPrimitives()) if (p.getMode() === 4 && p.getAttribute('POSITION')) prims.push({ node, mesh, p });
   }
   let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const { p } of prims) {
@@ -222,7 +233,110 @@ async function split(key, cfg, src, out) {
       }
     }
   }
-  if (paired.length < 4 || paired.length > 12) {
+  // all-fused 4-wheel scan (e.g. tractor): no separate tyre pieces found, detect 4 ground contact clusters on L/R sides
+  let isBike = false;
+  if (paired.length === 0) {
+    // 1) try 2-wheel motorbike (tyres centred on x ≈ cx)
+    const bTyres = [];
+    for (const o of pieces) {
+      const ex = o.max[0] - o.min[0], ey = o.max[1] - o.min[1], ez = o.max[2] - o.min[2], D = Math.max(ey, ez);
+      const x = (o.min[0] + o.max[0]) / 2 - cx;
+      if (o.tris.length < 16 || D < 0.18 * L || D > 0.45 * L) continue;
+      if (Math.abs(ey - ez) > 0.15 * D || ex > 0.85 * D || ex < 0.04 * D) continue;
+      if (o.min[1] - ground > 0.12 * D || Math.abs(x) > 0.12 * W) continue;
+      bTyres.push({ o, D, x, cy: (o.min[1] + o.max[1]) / 2, cz: (o.min[2] + o.max[2]) / 2 });
+    }
+    bTyres.sort((a, b) => b.D - a.D);
+    const bWheels = [];
+    for (const t of bTyres) {
+      const w = bWheels.find((w) => Math.hypot(w.cy - t.cy, w.cz - t.cz) < 0.3 * w.D);
+      if (w) {
+        w.parts.push(t);
+        for (let k = 0; k < 3; k++) (w.min[k] = Math.min(w.min[k], t.o.min[k])), (w.max[k] = Math.max(w.max[k], t.o.max[k]));
+      } else bWheels.push({ D: t.D, x: 0, cy: t.cy, cz: t.cz, parts: [t], min: [...t.o.min], max: [...t.o.max] });
+    }
+    for (const w of bWheels) {
+      w.cy = (w.min[1] + w.max[1]) / 2;
+      w.cz = (w.min[2] + w.max[2]) / 2;
+      w.R = Math.max(w.max[1] - w.min[1], w.max[2] - w.min[2]) / 2;
+      w.side = 'C';
+      w.xin = 0;
+      w.xout = Math.max(Math.abs(w.min[0] - cx), Math.abs(w.max[0] - cx));
+    }
+    // if one bike wheel is separate and the other is fused into the frame (e.g. bike70), find the other on the ground
+    if (bWheels.length === 1) {
+      const R0 = bWheels[0].R;
+      const pts = [];
+      for (const o of pieces) for (const v of o.verts) if (o.G[v * 3 + 1] - ground < 0.14 * R0 && Math.abs(o.G[v * 3] - cx) < 0.25 * W) pts.push([Math.abs(o.G[v * 3] - cx), o.G[v * 3 + 2]]);
+      pts.sort((a, b) => a[1] - b[1]);
+      const groups = [];
+      for (const p of pts) {
+        const g = groups[groups.length - 1];
+        if (g && p[1] - g.z1 < 0.7 * R0) (g.z1 = p[1]), (g.x1 = Math.max(g.x1, p[0]));
+        else groups.push({ z0: p[1], z1: p[1], x1: p[0] });
+      }
+      for (const g of groups) {
+        const zc = (g.z0 + g.z1) / 2;
+        if (bWheels.some((w) => Math.abs(w.cz - zc) < 1.5 * R0)) continue;
+        bWheels.push({ fused: true, D: 2 * R0, R: R0, x: 0, cy: ground + R0, cz: zc, side: 'C', xin: 0, xout: Math.max(g.x1 + 0.08 * R0, bWheels[0].xout), rScale: 1.05, parts: [] });
+      }
+    }
+    if (bWheels.length === 2 && Math.abs(bWheels[0].cz - bWheels[1].cz) > 0.35 * L) {
+      isBike = true;
+      paired.push(...bWheels);
+    } else if (W > 0.45 * L) {
+      // 2) try all-fused 4-wheel scan (e.g. tractor): find L/R ground contact patches and measure each axle's radius
+      const fWheels = [];
+      for (const sgn of [-1, 1]) {
+        const pts = [];
+        for (const o of pieces) for (const v of o.verts) {
+          const x = o.G[v * 3] - cx, y = o.G[v * 3 + 1] - ground;
+          if (y < 0.03 * L && Math.sign(x) === sgn && Math.abs(x) > 0.2 * W) pts.push([Math.abs(x), o.G[v * 3 + 2]]);
+        }
+        pts.sort((a, b) => a[1] - b[1]);
+        const groups = [];
+        for (const p of pts) {
+          const g = groups[groups.length - 1];
+          if (g && p[1] - g.z1 < 0.1 * L) (g.z1 = p[1]), (g.x0 = Math.min(g.x0, p[0])), (g.x1 = Math.max(g.x1, p[0]));
+          else groups.push({ z0: p[1], z1: p[1], x0: p[0], x1: p[0] });
+        }
+        for (const g of groups) {
+          const zc0 = (g.z0 + g.z1) / 2;
+          const xMid = (g.x0 + g.x1) / 2;
+          let minY = Infinity, maxY = -Infinity;
+          for (const o of pieces) for (const v of o.verts) {
+            const ax = Math.abs(o.G[v * 3] - cx), y = o.G[v * 3 + 1], z = o.G[v * 3 + 2];
+            if (Math.sign(o.G[v * 3] - cx) === sgn && ax >= g.x0 && ax <= g.x1 && Math.abs(z - zc0) < 0.04 * L && y - ground < 0.5 * L) {
+              if (y < minY) minY = y;
+              // Measure top of tyre on the outer half of the tread so overhanging inner fenders aren't counted
+              if (ax >= xMid && y > maxY) maxY = y;
+            }
+          }
+          if (!(maxY > minY)) continue;
+          const cy0 = (minY + maxY) / 2;
+          let Ry = (maxY - minY) / 2, zmin = Infinity, zmax = -Infinity;
+          for (const o of pieces) for (const v of o.verts) {
+            const ax = Math.abs(o.G[v * 3] - cx), y = o.G[v * 3 + 1], z = o.G[v * 3 + 2];
+            if (Math.sign(o.G[v * 3] - cx) === sgn && ax >= g.x0 && ax <= g.x1 && Math.abs(y - cy0) < 0.18 * Ry && Math.abs(z - zc0) < 1.5 * Ry) {
+              zmin = Math.min(zmin, z); zmax = Math.max(zmax, z);
+            }
+          }
+          const Rz = zmax > zmin ? (zmax - zmin) / 2 : Ry;
+          if (Ry > 1.05 * Rz) { Ry = Rz; maxY = minY + 2 * Ry; }
+          const cy = (minY + maxY) / 2;
+          const R = Math.max(Ry, Rz);
+          const zc = zmax > zmin ? (zmin + zmax) / 2 : zc0;
+          if (R < 0.06 * L || R > 0.3 * L) continue;
+          fWheels.push({ fused: true, D: 2 * R, R, x: sgn * (g.x0 + g.x1) / 2, cy, cz: zc, side: sgn < 0 ? 'L' : 'R', xin: g.x0 - 0.12 * R, xout: g.x1 + 0.10 * R, rScale: 1.09, parts: [] });
+        }
+      }
+      const fp = fWheels.filter((w) => fWheels.some((o) => o !== w && o.side !== w.side && Math.abs(o.cz - w.cz) < 0.35 * w.R * 2 && Math.abs(o.R - w.R) < 0.2 * w.R));
+      if (fp.length >= 4 && fp.length <= 12) {
+        paired.push(...fp);
+      }
+    }
+  }
+  if ((!isBike && (paired.length < 4 || paired.length > 12)) || (isBike && paired.length !== 2)) {
     console.log(`${key}: ${paired.length} paired wheels found (${wheels.length} tyre groups, ${tyres.length} tyre pieces) — left as it is`);
     for (const w of wheels) console.log(`   · ${w.side} z=${w.cz.toFixed(3)} y=${w.cy.toFixed(3)} R=${w.R.toFixed(3)} parts=${w.parts.length}`);
     return;
@@ -238,10 +352,10 @@ async function split(key, cfg, src, out) {
   axles.forEach((a, i) => {
     const tag = i === 0 ? 'F' : axles.length === 2 || i === axles.length - 1 ? 'R' : 'M' + i;
     for (const w of a.w) {
-      w.name = tag + w.side;
+      w.name = w.side === 'C' ? tag : tag + w.side;
       w.steer = i === 0;
       w.axle = i;
-      w.cg = [w.x < 0 ? cx - (w.xin + w.xout) / 2 : cx + (w.xin + w.xout) / 2, w.cy, w.cz];
+      w.cg = [w.side === 'C' ? cx : w.x < 0 ? cx - (w.xin + w.xout) / 2 : cx + (w.xin + w.xout) / 2, w.cy, w.cz];
       w.unit = w;
     }
     // an axle that doesn't steer turns as one piece: both its wheels on one node (half the draw calls), when they
@@ -257,14 +371,21 @@ async function split(key, cfg, src, out) {
   const owner = new Map(); // piece → { w, fixed }
   for (const o of pieces) {
     const x0 = o.min[0] - cx, x1 = o.max[0] - cx;
-    if (Math.sign(x0) !== Math.sign(x1) && Math.abs(x0) > 1e-9 && Math.abs(x1) > 1e-9) {
+    if (!isBike && Math.sign(x0) !== Math.sign(x1) && Math.abs(x0) > 1e-9 && Math.abs(x1) > 1e-9) {
       for (const w of paired) if (w.fused) cutTris(o, w); // crosses the middle: only fused tyres come out of it
       continue;
     }
     for (const w of paired) {
-      if (Math.sign(x0 + x1) !== Math.sign(w.x)) continue;
-      const ax0 = Math.min(Math.abs(x0), Math.abs(x1)), ax1 = Math.max(Math.abs(x0), Math.abs(x1));
-      if (ax0 < w.xin - 0.4 * w.R || ax1 > w.xout + 0.06 * w.R) continue;
+      if (w.side !== 'C') {
+        if (Math.sign(x0 + x1) !== Math.sign(w.x)) continue;
+        const ax0 = Math.min(Math.abs(x0), Math.abs(x1)), ax1 = Math.max(Math.abs(x0), Math.abs(x1));
+        if (ax0 < w.xin - 0.4 * w.R || ax1 > w.xout + 0.06 * w.R) continue;
+      } else {
+        if (Math.max(Math.abs(x0), Math.abs(x1)) > w.xout + 0.1 * w.R) {
+          if (w.fused) cutTris(o, w);
+          continue;
+        }
+      }
       // whole piece within the tyre's radius around the axle
       let inside = true;
       if (!w.parts.some((t) => t.o === o)) for (const v of o.verts) { // (the tyres that found the wheel are in)
@@ -285,9 +406,11 @@ async function split(key, cfg, src, out) {
   // fused tyres: the triangles of a bigger piece that lie within the cylinder
   function cutTris(o, w) {
     const { vi } = o.pr;
+    const r2Max = w.R * w.R * (w.rScale || 1.17);
     const ok = (v) => {
-      const dy = o.G[v * 3 + 1] - w.cy, dz = o.G[v * 3 + 2] - w.cz, ax = Math.abs(o.G[v * 3] - cx);
-      return dy * dy + dz * dz <= w.R * w.R * 1.17 && ax >= w.xin && ax <= w.xout; // (scanned tyres are not quite round)
+      const dy = o.G[v * 3 + 1] - w.cy, dz = o.G[v * 3 + 2] - w.cz, vx = o.G[v * 3] - cx, ax = Math.abs(vx);
+      if (w.side !== 'C' && Math.sign(vx) !== Math.sign(w.x)) return false;
+      return dy * dy + dz * dz <= r2Max && ax >= w.xin && ax <= w.xout; // (scanned tyres are not quite round)
     };
     const part = { pr: o.pr, G: o.G, tris: [], verts: new Set(), min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], cut: true };
     for (const tri of o.tris) {
@@ -320,6 +443,16 @@ async function split(key, cfg, src, out) {
   function lum(m) {
     const [r, g, b] = m.getBaseColorFactor();
     return 0.3 * r + 0.59 * g + 0.11 * b;
+  }
+
+  // Refine fused wheel joint centres to the exact bounding-box centre of their cut vertices so they spin true without wobbling.
+  for (const u of new Set(paired.filter((w) => w.fused).map((w) => w.unit))) {
+    const owned = [...owner].filter(([, v]) => v.w === u && !v.fixed && !v.drop).map(([o]) => o);
+    if (!owned.length) continue;
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (const o of owned) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], o.min[k]); mx[k] = Math.max(mx[k], o.max[k]); }
+    u.cg = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
+    u.R = Math.max(mx[1] - mn[1], mx[2] - mn[2]) / 2;
   }
 
   // ---- report

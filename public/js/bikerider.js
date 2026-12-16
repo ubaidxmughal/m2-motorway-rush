@@ -14,8 +14,9 @@ import { bend } from './bend.js';
 // Sketchfab models): seat = where the rider's backside sits, grip / peg = right-hand side (mirrored for the left),
 // lean = forward lean of the upper body (rad), knee = how far out the knees go
 export const BIKE_FIT = {
-  bike70: { seat: [0, 0.87, 0.2], grip: [0.34, 1.06, -0.29], peg: [0.19, 0.33, 0.02], lean: 0.04, knee: 0.35 },
-  bike1000: { seat: [0, 0.8, 0.24], grip: [0.29, 0.9, -0.46], peg: [0.2, 0.44, 0.3], lean: 0.85, knee: 0.55 },
+  bike70: { seat: [0, 0.84, 0.2], grip: [0.35, 1.06, -0.25], peg: [0.19, 0.33, 0.02], lean: 0.04, knee: 0.35 },
+  bike1000: { seat: [0, 0.8, 0.24], grip: [0.31, 0.86, -0.41], peg: [0.2, 0.44, 0.3], lean: 0.85, knee: 0.55 },
+  h2rr: { seat: [0, 0.8, 0.26], grip: [0.31, 0.84, -0.39], peg: [0.2, 0.44, 0.26], lean: 0.88, knee: 0.55 },
 };
 const PIVOT_Y = 1.2; // createRiderPivot() puts the pivot at chest height (the crash code throws the pivot)
 

@@ -145,7 +145,7 @@ function tractor(b, d, L) {
   d.add('box', 0, 2.3, 1.75, 2.3, 1.9, 6.4, 0x7a8a3a);
   d.add('box', 0, 3.3, 1.75, 2.0, 0.3, 6.2, 0x5f7f2e);
   for (let k = 0; k < 7; k++) d.add('box', -0.9 + k * 0.3, 1.7 + (k % 3) * 0.45, 5.1, 0.07, 0.07, 0.9, 0x9a8a4a);
-  return { w: 2.3, l: 9.6, h: 3.45 };
+  return { w: 1.75, l: 3.1, h: 1.95 };
 }
 
 function bike(sport) {
@@ -241,6 +241,12 @@ export const MODELS = {
   bike1000: { build: bike(true), colors: [0x1d4ed8] },
   rider70: { build: rider(false), colors: [0xd62828] },
   rider1000: { build: rider(true), colors: [0xd62828] },
+  acty: { build: carBuild('acty'), colors: [0xf2f2f2, 0xc0c4c8, 0x2f5d8a, 0xc0262d] },
+  mclaren: { build: carBuild('mclaren'), colors: [0xf97316, 0x141414, 0xf2f2f2, 0x1d4ed8] },
+  supra: { build: carBuild('supra'), colors: [0xff6b00, 0x141414, 0xf2f2f2, 0xc0262d] },
+  golf_gti: { build: carBuild('golf_gti'), colors: [0xf2f2f2, 0x141414, 0xc0c4c8, 0xd62828] },
+  h2rr: { build: bike(true), colors: [0x16a34a] },
+  elantra: { build: carBuild('elantra'), colors: [0x6ca6cd, 0xf2f2f2, 0x141414, 0xc0262d, 0x1d4ed8] },
 };
 
 // ---------------------------------------------------------------- materials & caches
@@ -586,7 +592,7 @@ export function makeDog(color) {
 export const TAIL_AT = {
   mehran: { y: 0.7, x: 0.5 }, alto: { y: 0.47, x: 0.4 }, cultus: { y: 0.86, x: 0.58 },
   bolan: { y: 0.95, x: 0.56 }, city: { y: 0.92, x: 0.58 }, corolla: { y: 0.9, x: 0.56 },
-  police: { y: 0.9, x: 0.56 }, civic: { y: 0.9, x: 0.6 }, fortuner: { y: 1.22, x: 0.62 },
+  police: { y: 0.9, x: 0.56 }, civic: { y: 0.9, x: 0.6 }, elantra: { y: 0.9, x: 0.64 }, fortuner: { y: 1.22, x: 0.62 },
   landcruiser: { y: 1.15, x: 0.68 }, hilux: { y: 1.09, x: 0.78 },
 };
 

@@ -9,6 +9,7 @@ import { fmtRs } from './tuning.js';
 export const TANK = {
   cd70: { cap: 4.5, range: 520 },
   superbike: { cap: 17, range: 235 },
+  h2rr: { cap: 17, range: 210 },
   mehran: { cap: 28, range: 285 },
   alto: { cap: 27, range: 300 },
   cultus: { cap: 30, range: 290 },
@@ -16,8 +17,14 @@ export const TANK = {
   city: { cap: 40, range: 250 },
   corolla: { cap: 50, range: 235 },
   civic: { cap: 47, range: 215 },
+  elantra: { cap: 47, range: 205 },
   fortuner: { cap: 80, range: 190 },
   landcruiser: { cap: 93, range: 175 },
+  acty: { cap: 25, range: 310 },
+  tractor: { cap: 45, range: 140 },
+  golf_gti: { cap: 45, range: 200 },
+  supra: { cap: 58, range: 190 },
+  mclaren: { cap: 62, range: 165 },
 };
 export const FUEL_GRADES = {
   petrol: { name: 'Petrol', ur: 'پٹرول', price: 264.61, eff: 1 },
@@ -107,7 +114,7 @@ export class Fuel {
   // new race: full tank (or no fuel system)
   begin(vk, route, stage = 0) {
     const t = TANK[vk] || TANK.corolla;
-    const on = vk !== 'horse' && fuelEnabled(route); // [rest] merge: the horse runs on stamina, not petrol
+    const on = vk !== 'horse' && fuelEnabled(route); // [rest] horse = stamina
     this.vk = vk;
     this.stage = stage;
     this.t = t;

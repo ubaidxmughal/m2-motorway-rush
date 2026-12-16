@@ -92,7 +92,7 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------------------------------------------------------------- multiplayer
-const VEHICLES = new Set(['cd70', 'superbike', 'mehran', 'alto', 'cultus', 'bolan', 'city', 'corolla', 'civic', 'fortuner', 'landcruiser', 'horse']); // [horse]
+const VEHICLES = new Set(['cd70', 'superbike', 'h2rr', 'mehran', 'alto', 'cultus', 'bolan', 'city', 'corolla', 'civic', 'elantra', 'fortuner', 'landcruiser', 'horse', 'acty', 'tractor', 'golf_gti', 'supra', 'mclaren']); // [horse]
 const ROUTES = new Set(['sprint', 'half', 'salt', 'rest', 'full']);
 const WEATHERS = new Set(['day', 'sunset', 'night', 'fog']);
 const DENSITY = new Set(['light', 'normal', 'heavy']);

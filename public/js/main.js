@@ -76,7 +76,33 @@ const cockpit = new Cockpit(scene, renderer, world); // [cockpit]
 
 const SPOT = BEAM; // [integrate] dipped-beam headlight intensities (headlight.js); was { day: 0, sunset: 35, night: 140, fog: 60 }
 const FINISH_INPUT = { throttle: 0, brake: 0.3, steer: 0, nitro: false, horn: false };
-const EXHAUST = { truck: [1.05, 2.95, -2.5], tanker: [1.05, 2.95, -2.95], coach: [0.8, 0.45, 5.9], tractor: [0.5, 2.7, -3.9] };
+const EXHAUST = {
+  truck: { pipes: [[1.05, 2.95, -2.5]], dark: true, stack: true, size: 0.32 },
+  tanker: { pipes: [[1.05, 2.95, -2.95]], dark: true, stack: true, size: 0.32 },
+  coach: { pipes: [[0.8, 0.45, 5.9]], dark: true, size: 0.28 },
+  tractor: { pipes: [[0.34, 1.97, -0.65]], dark: true, stack: true, size: 0.26 },
+  mehran: { pipes: [[0.38, 0.24, 1.65]] },
+  alto: { pipes: [[0.4, 0.24, 1.72]] },
+  cultus: { pipes: [[0.44, 0.25, 1.88]] },
+  bolan: { pipes: [[-0.4, 0.28, 1.65]] },
+  hiace: { pipes: [[0.48, 0.32, 2.4]] },
+  city: { pipes: [[0.5, 0.27, 2.2]] },
+  corolla: { pipes: [[0.52, 0.27, 2.3]] },
+  police: { pipes: [[0.52, 0.27, 2.3]] },
+  civic: { pipes: [[-0.54, 0.27, 2.32], [0.54, 0.27, 2.32]] },
+  elantra: { pipes: [[-0.58, 0.28, 2.34], [0.58, 0.28, 2.34]] },
+  fortuner: { pipes: [[0.58, 0.38, 2.38]], dark: true, size: 0.22 },
+  landcruiser: { pipes: [[0.62, 0.4, 2.46]], dark: true, size: 0.24 },
+  hilux: { pipes: [[0.6, 0.42, 2.6]], dark: true, size: 0.24 },
+  acty: { pipes: [[-0.36, 0.3, 1.56]] },
+  mclaren: { pipes: [[-0.18, 0.46, 2.26], [0.18, 0.46, 2.26]] },
+  supra: { pipes: [[-0.56, 0.28, 2.24], [0.56, 0.28, 2.24]] },
+  golf_cyber: { pipes: [[-0.46, 0.28, 2.08]] },
+  golf_gti: { pipes: [[-0.54, 0.28, 2.16], [0.54, 0.28, 2.16]] },
+  bike70: { pipes: [[0.18, 0.36, 0.86]], size: 0.14 },
+  bike1000: { pipes: [[-0.22, 0.46, 0.9], [0.22, 0.46, 0.9]], size: 0.15 },
+  h2rr: { pipes: [[0.22, 0.46, 0.92]], size: 0.15 },
+};
 const PREVIEW = { km: 105.9, x: -15.8 };
 
 // ------------------------------------------------------------------ state
@@ -140,7 +166,7 @@ function makePreview() {
   if (!hdKey(spec.model)) loadHd(spec.model).then((ok) => ok && S.attract && PLAYER_VEHICLES[profile.vehicle]?.model === spec.model && makePreview()); // swap in the detailed car when it arrives
   Tune.applyLooks(v, profile.vehicle, Tune.tuneOf(profile), profile.color);
   setPlate(v, profile.plate); // [plates]
-  if (spec.kind === 'bike') createRiderPivot(v, spec.model === 'bike1000', profile.color);
+  if (spec.kind === 'bike') createRiderPivot(v, spec.model === 'bike1000' || spec.model === 'h2rr', profile.color);
   else People.seatVehicle(v, spec.model, 31337, { passengers: false }); // [people]
   v.root.position.set(PREVIEW.x, 0, kmToZ(PREVIEW.km));
   v.root.rotation.y = -0.1;
@@ -1259,6 +1285,24 @@ function drivingFx(p, dt) {
     if (p.isBike) effects.nitro(p.x + 0.18, 0.55, p.z + p.hl, vz);
     else for (const sx of [-0.45, 0.45]) effects.nitro(p.x + sx, 0.33, p.z + p.hl + 0.05, vz);
   }
+  // smooth exhaust smoke for cars, tractor & bikes (steady plume under throttle, light wisps at idle/cruise)
+  if (!p.isHorse && !p.crashed) {
+    const ex = EXHAUST[p.view?.type] || { pipes: [[0.45, 0.28, p.hl + 0.02]] };
+    const thr = S.inp ? S.inp.throttle : 0;
+    const load = Math.min(1, thr * 0.75 + Math.max(0, p.accel || 0) * 0.06 + (p.speed > 1 ? 0.22 : 0.08));
+    const rate = (ex.dark ? 10 : 6) + load * (ex.dark ? 22 : 18);
+    const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+    const kick = ex.stack ? 0.4 : 2.2 + load * 2.5;
+    const sz = (ex.size || 0.18) * (0.85 + load * 0.45);
+    for (const [ox, oy, oz] of ex.pipes) {
+      if (Math.random() >= dt * rate) continue;
+      const wx = p.x + ox * cy + oz * sy;
+      const wz = p.z - ox * sy + oz * cy;
+      const pvx = (p.vx || 0) * 0.5 + sy * kick;
+      const pvz = vz * 0.72 + cy * kick;
+      effects.exhaustPuff(wx, oy, wz, pvx, ex.stack ? 2.2 + load * 1.4 : 0.45 + load * 0.35, pvz, sz, !!ex.dark, ex.stack ? 1.25 : 0.75);
+    }
+  }
 }
 
 function crashFx(p) {
@@ -1284,8 +1328,16 @@ function ambientEffects(dt) {
     if (Math.random() < dt * (e.kind === 'kiln' ? 3 : 2)) effects.smokePuff(e.x + rnd(0.5), e.y, e.z + rnd(0.5), e.kind === 'kiln' ? 1.8 : 1.3, true);
   }
   for (const a of traffic.exhaust) {
-    const off = EXHAUST[a.type];
-    if (off && Math.random() < dt * 6) effects.smokePuff(a.x + off[0], off[1], a.z + off[2], 0.3, true, -a.speed * 0.7);
+    const ex = EXHAUST[a.type];
+    if (!ex) continue;
+    const rate = ex.dark ? 10 : 5;
+    const sy = Math.sin(a.yaw || 0), cy = Math.cos(a.yaw || 0);
+    for (const [ox, oy, oz] of ex.pipes) {
+      if (Math.random() >= dt * rate) continue;
+      const wx = a.x + ox * cy + oz * sy;
+      const wz = a.z - ox * sy + oz * cy;
+      effects.exhaustPuff(wx, oy, wz, sy * 1.5, ex.stack ? 2.2 : 0.5, -a.speed * 0.72 + cy * 1.5, ex.size || 0.2, !!ex.dark, ex.stack ? 1.3 : 0.75);
+    }
   }
   for (const w of traffic.wrecks.values()) {
     const ps = w.pose;
@@ -1537,7 +1589,7 @@ function raceAudio(p, raceT) {
     return;
   }
   if (p.isHorse) return horseAudioTick(p); // [horse]
-  const kind = p.spec.model === 'bike70' ? 'bike70' : p.spec.model === 'bike1000' ? 'bike1000' : 'car';
+  const kind = p.spec.model === 'bike70' ? 'bike70' : p.spec.model === 'bike1000' || p.spec.model === 'h2rr' ? 'bike1000' : 'car';
   if (p.crashed) {
     if (kind === 'car') engFx.update(0.016, { stage: 0, turbo: 0, throttle: 0, rpm: 0, speed: 0, gear: 1, crashed: true, x: p.x, z: p.z, hl: p.hl }); // [damage]
     sound.engine(0.1, 0, kind, false);

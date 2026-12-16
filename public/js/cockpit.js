@@ -382,7 +382,7 @@ export class Cockpit {
     const tall = /fortuner|landcruiser|hilux|bolan|coach|truck/.test(p.spec.model || p.key);
     if (this.bike) {
       this.gauges = new Gauges(true);
-      const sport = p.spec.model === 'bike1000';
+      const sport = p.spec.model === 'bike1000' || p.spec.model === 'h2rr';
       this.eye = new THREE.Vector3(0, sport ? 1.2 : 1.32, sport ? 0.05 : 0.0);
       this._buildBike(g, v, sport, p);
       g.position.copy(this.eye);

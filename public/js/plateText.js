@@ -1,7 +1,7 @@
 // [plates] Number-plate text rules shared by the browser and the server (server.js imports this file).
 // Plain ES module, no DOM / three.js here.
-export const PLATE_STYLES = ['punjab', 'ict', 'sindh', 'kp', 'fancy'];
-export const PLATE_STYLE_NAMES = { punjab: 'Punjab', ict: 'Islamabad', sindh: 'Sindh', kp: 'KP', fancy: 'Fancy' };
+export const PLATE_STYLES = ['punjab', 'ict', 'sindh', 'kp', 'fancy', 'saudi'];
+export const PLATE_STYLE_NAMES = { punjab: 'Punjab', ict: 'Islamabad', sindh: 'Sindh', kp: 'KP', fancy: 'Fancy', saudi: 'Saudi (KSA)' };
 export const PLATE_MAX = 10;
 export const DEFAULT_PLATE = { t: 'LEA-786', s: 'punjab' };
 

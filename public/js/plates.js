@@ -11,6 +11,7 @@
 // one material): cheap, and crisp enough to read in the chase view. Custom plates get their own 512x256 texture.
 import * as THREE from 'three';
 import { bend } from './bend.js';
+import { glbAsset } from './models.js';
 import { PLATE_STYLES, PLATE_STYLE_NAMES, PLATE_MAX, DEFAULT_PLATE, plateFor, sanitizePlate, sanitizePlateText } from './plateText.js';
 
 export { PLATE_STYLES, PLATE_STYLE_NAMES, PLATE_MAX, DEFAULT_PLATE, sanitizePlate };
@@ -22,6 +23,7 @@ const STYLE = {
   sindh: { bg: '#f1c40f', fg: '#141414', band: '#141414', bandFg: '#f1c40f', name: 'SINDH' },
   kp: { bg: '#f3f3ec', fg: '#16161a', band: '#1f4e8c', bandFg: '#ffffff', name: 'KHYBER PAKHTUNKHWA' },
   fancy: { bg: '#121214', fg: '#e9c46a', band: '#e9c46a', bandFg: '#121214', name: 'PAKISTAN' },
+  saudi: { bg: '#f6f8f7', fg: '#121618', band: '#0e7c66', bandFg: '#ffffff', name: 'KSA  السعودية' },
 };
 const FONT = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
 
@@ -445,6 +447,10 @@ const PLACE = {
   tanker: { fy: 0.75, ry: 1.0, w: 0.62, rz: 4.75 },
   tractor: { fy: 0.6, ry: 0.7, w: 0.4 },
   bike70: { ry: 0.45, w: 0.24, bike: true }, bike1000: { ry: 0.5, w: 0.26, bike: true },
+  acty: { fy: 0.44, ry: 0.62 }, mclaren: { fy: 0.38, ry: 0.72 }, supra: { fy: 0.4, ry: 0.76 },
+  golf_gti: { fy: 0.44, ry: 0.74 },
+  h2rr: { ry: 0.5, w: 0.26, bike: true },
+  elantra: { fy: 0.44, ry: 0.76 },
 };
 const placed = new Map(); // type → { front, rear, art }
 const ray = new THREE.Raycaster();
@@ -509,42 +515,30 @@ function place(v) {
 }
 
 // ---------------------------------------------------------------- public: attach / set
+// Number plates are disabled on all vehicles; keep hiding baked-in GLB plates and preserve truck art.
 export function attachPlates(v) {
-  if (v.plates || !v.model) return;
+  if (!v || !v.model) return;
   try {
-    ensureAtlas();
     // hide the foreign number plate baked into a model (tools/debadge-models.mjs names its material "licence_plate")
     if (v.glb) v.glb.obj.traverse((o) => {
       if (o.isMesh && [].concat(o.material).some((m) => /licen[sc]e_?plate|number_?plate/i.test(m?.name || '') || /licen[sc]e_?plate|number_?plate/i.test(o.name || ''))) o.visible = false;
     });
+    if (v.plates) return;
     let pl = placed.get(v.type);
     if (!pl) placed.set(v.type, (pl = place(v)));
-    const group = new THREE.Group();
-    group.name = 'plates';
-    const mk = (side) => {
-      if (!pl[side]) return null;
-      const m = new THREE.Mesh(slotGeo[0], atlasMat);
-      m.name = 'plate_' + side;
-      m.position.copy(pl[side].pos);
-      m.quaternion.copy(pl[side].quat);
-      m.scale.setScalar(pl.w * 1.0);
-      m.castShadow = m.receiveShadow = false;
-      group.add(m);
-      return m;
-    };
-    const plates = { front: mk('front'), rear: mk('rear'), art: null, group };
     if (pl.art) {
+      const group = new THREE.Group();
+      group.name = 'plates';
       const kind = v.type === 'coach' ? 'coach' : 'truck';
       const a = new THREE.Mesh(new THREE.PlaneGeometry(pl.art.w, pl.art.h), artMat(0, kind));
       a.name = 'truck_art';
       a.position.set(0, pl.art.y, pl.art.z);
       group.add(a);
-      plates.art = a;
-      plates.kind = kind;
+      v.model.add(group);
+      v.plates = { front: null, rear: null, art: a, kind, group };
+    } else {
+      v.plates = { front: null, rear: null, art: null, group: null };
     }
-    v.model.add(group);
-    v.plates = plates;
-    setPlateSeed(v, 0);
   } catch (e) {
     console.warn('[plates] attach failed', e);
   }
@@ -555,27 +549,20 @@ const mix = (s) => {
   return (x ^ (x >>> 13)) >>> 0;
 };
 export function setPlateSeed(v, seed) {
-  const p = v.plates;
+  const p = v?.plates;
   if (!p) return;
-  const h = mix(seed);
-  const slot = h % N;
-  for (const m of [p.front, p.rear]) {
-    if (!m) continue;
-    m.geometry = slotGeo[slot];
-    m.material = atlasMat;
+  if (p.saudi) for (const s of p.saudi) s.visible = false;
+  for (const m of [p.front, p.rear]) if (m) m.visible = false;
+  if (p.art) {
+    const h = mix(seed);
+    p.art.material = artMat((h >>> 8) % PAL.length, p.kind);
   }
-  if (p.art) p.art.material = artMat((h >>> 8) % PAL.length, p.kind);
 }
-export function setPlate(v, plate) {
-  const p = v.plates;
+export function setPlate(v, _plate) {
+  const p = v?.plates;
   if (!p) return;
-  const pl = sanitizePlate(plate);
-  const mat = customMat(pl);
-  for (const m of [p.front, p.rear]) {
-    if (!m) continue;
-    m.geometry = fullGeo;
-    m.material = mat;
-  }
+  if (p.saudi) for (const s of p.saudi) s.visible = false;
+  for (const m of [p.front, p.rear]) if (m) m.visible = false;
 }
 
 // ---------------------------------------------------------------- garage editor

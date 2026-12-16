@@ -1211,25 +1211,20 @@ function roadRage(p, o) {
   if (!rage.el) {
     rage.el = document.createElement('div');
     rage.el.id = 'rage';
-    rage.el.style.cssText = 'position:fixed;left:0;top:0;z-index:30;pointer-events:none;max-width:260px;padding:7px 12px 8px;border-radius:14px;background:#fff;color:#111;font:700 15px/1.25 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);transform:translate(-50%,-100%);opacity:0;transition:opacity .15s';
+    // [rage] pinned to the centre-top of the screen (not over the car) so it can be read
+    rage.el.style.cssText = 'position:fixed;left:50%;top:14%;z-index:30;pointer-events:none;max-width:420px;padding:10px 18px 12px;border-radius:14px;background:#fff;color:#111;font:700 20px/1.25 system-ui,sans-serif;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35);transform:translate(-50%,0);opacity:0;transition:opacity .15s';
     document.body.appendChild(rage.el);
   }
-  rage.el.innerHTML = `${RAGE[i][0]}<div style="font:600 15px/1.4 'Noto Nastaliq Urdu',serif;direction:rtl;color:#333">${RAGE[i][1]}</div>`;
+  rage.el.innerHTML = `${RAGE[i][0]}<div style="font:600 20px/1.4 'Noto Nastaliq Urdu',serif;direction:rtl;color:#333">${RAGE[i][1]}</div>`;
   rage.o = o;
-  rage.t = 2.4;
+  rage.t = 3.2;
   setTimeout(() => sound.carHorn?.(0.8, clamp((o.x - p.x) / 8, -1, 1)), 120);
 }
-const _rv = new THREE.Vector3();
 function updateRage(dt) {
   if (!rage.el) return;
   rage.t -= dt;
-  const o = rage.o;
-  if (rage.t <= 0 || !o || document.body.classList.contains('cine-on')) { rage.el.style.opacity = 0; return; }
-  _rv.set(o.x, (o.h || 1.5) + 0.6, o.z).project(camera);
-  const vis = _rv.z < 1 && Math.abs(_rv.x) < 1.1 && Math.abs(_rv.y) < 1.1;
-  rage.el.style.opacity = vis ? Math.min(1, rage.t * 3) : 0;
-  rage.el.style.left = ((_rv.x + 1) / 2) * innerWidth + 'px';
-  rage.el.style.top = ((1 - _rv.y) / 2) * innerHeight + 'px';
+  if (rage.t <= 0 || !rage.o || document.body.classList.contains('cine-on')) { rage.el.style.opacity = 0; return; }
+  rage.el.style.opacity = Math.min(1, rage.t * 3);
 }
 
 // ------------------------------------------------------------------ effects

@@ -17,6 +17,7 @@
 //   --no-compress   skip meshopt compression (bigger file, any glTF viewer opens it)
 //   --reset         replace the models.json entry entirely instead of keeping your hand-set options
 //   --no-lod        vehicles: skip the far-away copy <key>_lod.glb (≈5k triangles, 1–3 draw calls)
+//   --lod-tex       vehicles: the far copy keeps its textures (use for painted trucks; otherwise it is one flat colour)
 //   --all-clips     animals: keep every clip (by default only idle/walk/trot/run/gallop and models.json "clips" stay)
 // models.json options it reads back: "drop": ["part or material name", …] leaves those parts out (badges, plates…)
 import fs from 'node:fs';
@@ -142,7 +143,7 @@ async function optimize(key, file) {
   let lodInfo = '';
   if ((cat === 'car' || cat === 'big') && !flags.has('--no-lod')) {
     const paintNames = [].concat(readJSON(path.join(outDir, 'models.json'))?.[key]?.paint || entry.paint || []);
-    const lod = await makeLod(doc, paintNames, LOD_BUDGET[cat]);
+    const lod = await makeLod(doc, paintNames, LOD_BUDGET[cat], flags.has('--lod-tex'));
     const lodOut = path.join(outDir, key + '_lod.glb');
     await io.write(lodOut, lod);
     entry.lod = key + '_lod.glb';
@@ -398,14 +399,17 @@ function countMeshTris(mesh) {
 
 // Far LOD: every part except the paint becomes one material coloured per vertex (its colour × its texture's average
 // colour; glass darkened), joined into a single mesh and simplified hard. The paint keeps its name (recoloured per car).
-async function makeLod(src, paintNames, budget) {
+// lodTex (--lod-tex): keep each part's own material and texture (UVs kept) for models whose look is in the texture
+// (painted trucks): one flat colour per part would lose the artwork at distance.
+async function makeLod(src, paintNames, budget, lodTex = false) {
   let doc = cloneDocument(src);
   const flat = doc.createMaterial('lod_parts').setRoughnessFactor(0.6).setMetallicFactor(0.1);
   const means = new Map();
   for (const mesh of doc.getRoot().listMeshes())
     for (const p of mesh.listPrimitives()) {
       const m = p.getMaterial();
-      for (const sem of p.listSemantics()) if (sem !== 'POSITION' && sem !== 'NORMAL') p.setAttribute(sem, null);
+      for (const sem of p.listSemantics()) if (sem !== 'POSITION' && sem !== 'NORMAL' && !(lodTex && sem === 'TEXCOORD_0')) p.setAttribute(sem, null);
+      if (lodTex) continue;
       if (m && paintNames.includes(m.getName())) {
         m.setBaseColorTexture(null).setMetallicRoughnessTexture(null).setNormalTexture(null).setOcclusionTexture(null).setEmissiveTexture(null);
         continue;

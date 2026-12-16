@@ -1187,7 +1187,7 @@ function closeCall(p, o, gap) {
   const pts = Math.round((60 + p.speed * 3) * S.combo * (gap < 0.5 ? 1.5 : 1));
   S.score += pts;
   p.nitro = Math.min(1, p.nitro + 0.08);
-  hud.popup(`${gap < 0.5 ? 'INSANE ' : ''}CLOSE CALL${S.combo > 1 ? ' x' + S.combo : ''}  +${pts}`, 'good');
+  hud.popup(`${gap < 0.5 ? 'INSANE ' : ''}CLOSE CALL${S.combo > 1 ? ' x' + S.combo : ''}  +${pts}`, 'good', 2.6);
   if (o.big && Math.random() < 0.6) sound.truckHorn(0.9);
   else sound.bonus();
   roadRage(p, o);

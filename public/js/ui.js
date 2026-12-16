@@ -523,11 +523,12 @@ export class Hud {
       }
     }
   }
-  popup(text, cls = '') {
+  popup(text, cls = '', secs = 1.5) {
     const p = el('div', 'pop ' + cls, text);
+    p.style.animationDuration = secs + 's'; // [popups] long enough to read at speed (close calls pass 2.6 s)
     this.popups.appendChild(p);
     while (this.popups.children.length > 4) this.popups.firstChild.remove();
-    setTimeout(() => p.remove(), 1500);
+    setTimeout(() => p.remove(), secs * 1000);
   }
   banner(en, ur) {
     this.pbEn.textContent = en;

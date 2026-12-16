@@ -59,6 +59,7 @@
   </div>
 
   <div id="toast"></div>
+  <div id="mp-board" class="hidden"></div>
 
   <button id="brief-skip" class="hidden" type="button">Skip briefing · Space</button>
   <aside id="howto" class="hidden">
@@ -125,6 +126,22 @@
       <div class="name-row">
         <input id="driver-name-input" type="text" maxlength="28" placeholder="Enter your name (e.g. Ali Khan)" autocomplete="off" />
         <button id="btn-view-license" class="btn-license-mini hidden" type="button">View License</button>
+      </div>
+
+      <div class="section-label">Multiplayer Driving Test (Optional)</div>
+      <div class="mp-box" id="mp-box">
+        <div class="mp-row" id="mp-join-row">
+          <button id="btn-mp-create" class="btn-mp" type="button">Create Room</button>
+          <input id="mp-code-input" type="text" maxlength="4" placeholder="CODE" autocomplete="off" />
+          <button id="btn-mp-join" class="btn-mp" type="button">Join</button>
+        </div>
+        <div class="mp-room hidden" id="mp-room-info">
+          <div class="mp-room-head">
+            <span>ROOM: <b id="mp-room-code">----</b></span>
+            <button id="btn-mp-leave" class="btn-mp-sm" type="button">Leave</button>
+          </div>
+          <div class="mp-players" id="mp-players"></div>
+        </div>
       </div>
 
       <div class="section-label">Select Driving Test</div>

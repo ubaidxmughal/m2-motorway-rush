@@ -13,49 +13,6 @@ import { rollWheels } from './wheels.js'; // [wheels]
 const DELAY = 120; // ms of interpolation delay
 const _v = new THREE.Vector3();
 
-// 3D arm + raised middle finger sticking out of the driver's window (+X RHD side)
-export function attachWindowFinger(view) {
-  if (!view?.pivot || view._finger) return view?._finger || null;
-  const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: 0xd8a07a, roughness: 0.72 });
-  const sleeve = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
-  // forearm sticking out along +X
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.38, 8), sleeve);
-  arm.rotation.z = Math.PI / 2;
-  arm.position.set(0.16, 0, 0);
-  g.add(arm);
-  // fist
-  const fist = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.09, 0.095), skin);
-  fist.position.set(0.38, 0.01, 0);
-  g.add(fist);
-  // raised middle finger
-  const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.13, 7), skin);
-  finger.position.set(0.39, 0.115, 0);
-  g.add(finger);
-
-  const baseX = (view.w || 1.7) * 0.46;
-  const baseY = (view.h || 1.45) * 0.64;
-  const baseZ = -0.1;
-  g.position.set(baseX, baseY, baseZ);
-  g.visible = false;
-  view.pivot.add(g);
-  view._finger = { g, baseX, t: 0 };
-  return view._finger;
-}
-
-export function tickWindowFinger(f, dt) {
-  if (!f) return;
-  if (f.t > 0) {
-    f.t = Math.max(0, f.t - dt);
-    const out = Math.min(1, f.t > 0.3 ? (2.2 - f.t) * 6 : f.t / 0.3);
-    f.g.visible = true;
-    f.g.position.x = f.baseX - 0.25 * (1 - out);
-    f.g.rotation.z = Math.sin(f.t * 14) * 0.08;
-  } else {
-    f.g.visible = false;
-  }
-}
-
 export class Remotes {
   constructor(scene, tagLayer) {
     this.scene = scene;
@@ -98,16 +55,8 @@ export class Remotes {
     this.tagLayer.appendChild(tag);
     this.map.set(p.id, {
       id: p.id, name: p.name, vehicle: p.vehicle, color: p.color, tk: tuneKey(p.tune) + '|' + (p.tune?.pl ?? '') + (p.tune?.ps ?? ''), spec, view, rider, tag, nameEl: nm,
-      finger: attachWindowFinger(view), fingerT: 0,
       buf: [], s: null, crashed: false, finished: false, hw: view.w / 2, hl: view.l / 2,
     });
-  }
-  showFinger(id) {
-    const e = this.map.get(id);
-    if (!e) return null;
-    if (e.finger) e.finger.t = 2.2;
-    e.fingerT = 2.2;
-    return e;
   }
   _remove(id, e) {
     unseatVehicle(e.view); // [people]
@@ -184,15 +133,6 @@ export class Remotes {
         const dtv = Math.min(0.1, Math.max(0.001, (renderNow - (e.lastRender || renderNow)) / 1000));
         e.lastRender = renderNow;
         v.tick(dtv, crashed ? 0 : s[7], { lean: s[6], nitroOn: e.nitro, crashed });
-      }
-      if (e.finger) {
-        const dtf = Math.min(0.1, Math.max(0.001, (renderNow - (e.lastFinger || renderNow)) / 1000));
-        e.lastFinger = renderNow;
-        tickWindowFinger(e.finger, dtf);
-        if (e.fingerT > 0) {
-          e.fingerT = Math.max(0, e.fingerT - dtf);
-          e.nameEl.textContent = e.fingerT > 0 ? `${e.name} 🖕` : e.name;
-        }
       }
       if (e.rider) {
         e.rider.userData.thrown = crashed && s[10] !== 0; // [horse]

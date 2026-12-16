@@ -3,7 +3,7 @@ class LocalServer {
   constructor(net) {
     this.net = net;
     this.p = { id: 1, name: 'You', vehicle: 'corolla', color: '#d62828', tune: {}, inRace: false, finished: false };
-    this.settings = { route: 'full', weather: 'day', traffic: 'normal' };
+    this.settings = { route: 'full', weather: 'day', traffic: 'normal', mode: 'race' };
     this.phase = 'lobby';
     this.race = null;
   }
@@ -28,7 +28,7 @@ class LocalServer {
         if (m.name) this.p.name = m.name;
         return this.lobby();
       case 'settings':
-        for (const k of ['route', 'weather', 'traffic']) if (m[k]) this.settings[k] = m[k];
+        for (const k of ['route', 'weather', 'traffic', 'mode']) if (m[k]) this.settings[k] = m[k];
         return this.lobby();
       case 'start': {
         if (this.phase === 'countdown' || this.phase === 'racing') return;

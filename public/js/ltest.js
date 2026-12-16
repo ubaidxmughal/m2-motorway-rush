@@ -1993,6 +1993,7 @@ function finishTest(passed, reason) {
       examTotalCones += conesHit;
     }
   }
+  mpSendState(passed ? 'passed' : 'failed');
   fillResult(passed, reason);
   if (passed) {
     playPass();
@@ -2902,6 +2903,161 @@ document.querySelectorAll('.diff-opt').forEach(btn => {
 syncRules();
 syncTestBadges();
 
+// ---- Multiplayer Driving Test Client ----
+const mp = { ws: null, id: 0, hostId: 0, code: '', players: new Map(), rivals: new Map(), txT: 0 };
+
+function mpConnect(onOpen) {
+  if (mp.ws && mp.ws.readyState === 1) { onOpen(); return; }
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}`);
+  mp.ws = ws;
+  ws.addEventListener('open', onOpen);
+  ws.addEventListener('error', () => showToast('Could not connect to multiplayer server'));
+  ws.addEventListener('close', () => { mpResetUI(); });
+  ws.addEventListener('message', (ev) => {
+    let m;
+    try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === 'lt_err') showToast(m.msg || 'Room error');
+    else if (m.t === 'lt_welcome') {
+      mp.id = m.id;
+      mpSyncRoom(m);
+    } else if (m.t === 'lt_room') {
+      mpSyncRoom(m);
+    } else if (m.t === 'lt_go') {
+      if (m.test && TESTS[m.test]) { selectedMode = m.test; activeTest = m.test; }
+      if (m.diff && DIFFS[m.diff]) selectedDiff = m.diff;
+      mpSyncPlayers(m.players || []);
+      initAudio();
+      resetTest();
+      mpRenderBoard();
+    } else if (m.t === 'lt_st') {
+      const p = mp.players.get(m.id);
+      if (p) { p.stage = m.stage; p.status = m.status; p.time = m.time; }
+      const rv = mp.rivals.get(m.id);
+      if (rv) { rv.tx = m.x; rv.tz = m.z; rv.tyaw = m.yaw; rv.speed = m.speed; rv.seen = true; }
+      mpRenderBoard();
+    }
+  });
+}
+
+function mpSend(obj) {
+  if (mp.ws && mp.ws.readyState === 1) mp.ws.send(JSON.stringify(obj));
+}
+
+function mpSendState(status = 'driving') {
+  if (!mp.code) return;
+  mpSend({ t: 'lt_st', x: car.x, z: car.z, yaw: car.yaw, speed: car.speed, stage, status, time: elapsed });
+  const me = mp.players.get(mp.id);
+  if (me) { me.stage = stage; me.status = status; me.time = elapsed; mpRenderBoard(); }
+}
+
+function mpClearRivals() {
+  for (const rv of mp.rivals.values()) if (rv.view?.root) scene.remove(rv.view.root);
+  mp.rivals.clear();
+}
+
+function mpSyncPlayers(list) {
+  mp.players.clear();
+  const keep = new Set();
+  for (const p of list) {
+    mp.players.set(p.id, p);
+    if (p.id === mp.id) continue;
+    keep.add(p.id);
+    if (!mp.rivals.has(p.id)) {
+      try {
+        const v = makeVehicle(getModel(p.car || 'mehran'), p.color || '#f3f5f7');
+        v.root.traverse((o) => {
+          if (o.isMesh && o.material) {
+            o.material = o.material.clone();
+            o.material.transparent = true;
+            o.material.opacity = 0.62;
+          }
+        });
+        v.root.visible = false;
+        scene.add(v.root);
+        mp.rivals.set(p.id, { view: v, x: 0, z: 7.4, yaw: 0, tx: 0, tz: 7.4, tyaw: 0, speed: 0, seen: false });
+      } catch {}
+    }
+  }
+  for (const [id, rv] of mp.rivals) {
+    if (!keep.has(id)) { if (rv.view?.root) scene.remove(rv.view.root); mp.rivals.delete(id); }
+  }
+}
+
+function mpSyncRoom(m) {
+  mp.code = m.code;
+  mp.hostId = m.hostId;
+  mpSyncPlayers(m.players || []);
+  document.getElementById('mp-join-row')?.classList.add('hidden');
+  document.getElementById('mp-room-info')?.classList.remove('hidden');
+  const codeEl = document.getElementById('mp-room-code');
+  if (codeEl) codeEl.textContent = m.code;
+  const plEl = document.getElementById('mp-players');
+  if (plEl) {
+    plEl.innerHTML = [...mp.players.values()].map(p =>
+      `<span class="mp-chip">${p.name}${p.id === mp.hostId ? ' ★' : ''}${p.id === mp.id ? ' (You)' : ''}</span>`
+    ).join('');
+  }
+  mpRenderBoard();
+}
+
+function mpResetUI() {
+  mp.code = '';
+  mpClearRivals();
+  mp.players.clear();
+  document.getElementById('mp-join-row')?.classList.remove('hidden');
+  document.getElementById('mp-room-info')?.classList.add('hidden');
+  document.getElementById('mp-board')?.classList.add('hidden');
+}
+
+function mpRenderBoard() {
+  const b = document.getElementById('mp-board');
+  if (!b) return;
+  if (!mp.code || !startOverlay.classList.contains('hidden')) { b.classList.add('hidden'); return; }
+  b.classList.remove('hidden');
+  const rows = [...mp.players.values()].map(p => {
+    const cls = p.status === 'passed' ? 'passed' : p.status === 'failed' ? 'failed' : '';
+    const txt = p.status === 'passed' ? `PASS ${p.time.toFixed(1)}s`
+      : p.status === 'failed' ? 'FAILED'
+      : `Stage ${p.stage || 1}`;
+    return `<div class="mp-b-row"><span>${p.name}</span><span class="st ${cls}">${txt}</span></div>`;
+  }).join('');
+  b.innerHTML = `<b class="hdr">ROOM ${mp.code} · RIVALS</b>${rows}`;
+}
+
+function mpUpdateRivals(dt) {
+  if (!mp.code) return;
+  if (running && !testFinished) {
+    mp.txT += dt;
+    if (mp.txT >= 0.066) { mp.txT = 0; mpSendState('driving'); }
+  }
+  for (const rv of mp.rivals.values()) {
+    if (!rv.seen) continue;
+    rv.x += (rv.tx - rv.x) * Math.min(1, 12 * dt);
+    rv.z += (rv.tz - rv.z) * Math.min(1, 12 * dt);
+    let dy = rv.tyaw - rv.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    rv.yaw += dy * Math.min(1, 12 * dt);
+    rv.view.root.visible = true;
+    rv.view.root.position.set(rv.x, 0, rv.z);
+    rv.view.root.rotation.y = rv.yaw;
+  }
+}
+
+document.getElementById('btn-mp-create')?.addEventListener('click', () => {
+  mpConnect(() => mpSend({ t: 'lt_create', name: getDriverName(), car: selectedCar, color: selectedColor, test: activeTest, diff: selectedDiff }));
+});
+document.getElementById('btn-mp-join')?.addEventListener('click', () => {
+  const code = (document.getElementById('mp-code-input')?.value || '').trim().toUpperCase();
+  if (code.length < 4) return showToast('Enter a 4-letter room code');
+  mpConnect(() => mpSend({ t: 'lt_join', code, name: getDriverName(), car: selectedCar, color: selectedColor }));
+});
+document.getElementById('btn-mp-leave')?.addEventListener('click', () => {
+  mpSend({ t: 'lt_leave' });
+  mpResetUI();
+});
+
 btnStart.addEventListener('click', () => {
   initAudio();
   if (selectedMode === 'exam') {
@@ -2912,7 +3068,12 @@ btnStart.addEventListener('click', () => {
   } else {
     activeTest = selectedMode;
   }
+  if (mp.code && mp.id === mp.hostId) {
+    mpSend({ t: 'lt_start', test: activeTest, diff: selectedDiff });
+    return;
+  }
   resetTest();
+  mpRenderBoard();
 });
 
 window.addEventListener('resize', () => {
@@ -2944,6 +3105,7 @@ function animate(now) {
   }
 
   updateExaminer(dt);
+  mpUpdateRivals(dt);
   if (running && !testFinished) {
     elapsed += dt;
     stepPhysics(dt);

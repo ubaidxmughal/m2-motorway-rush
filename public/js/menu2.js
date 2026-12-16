@@ -129,7 +129,15 @@ export function initMenu({ garage, profile, S, screen, showMenu, showLobby, onSh
   }
   const modeBtns = {};
   if (modeBox) {
-    for (const [k, label] of [['race', 'Race'], ['freeroam', 'Free Roam'], ['cops', 'Cops'], ['chaos', 'Chaos']]) {
+    for (const [k, label] of [
+      ['race', 'Race'],
+      ['team', 'Team Up'],
+      ['convoy', 'Convoy'],
+      ['freeroam', 'Free Roam'],
+      ['cops', 'Cops'],
+      ['chaos', 'Chaos'],
+      ['drag', 'Drag'],
+    ]) {
       const b = el('button', '', label);
       b.type = 'button';
       b.addEventListener('click', () => drive('set-mode', k));

@@ -187,7 +187,15 @@ export function fillSettings(onChange) {
   add($('set-route'), ROUTES, (r) => `${r.name} (${r.mins})`);
   add($('set-weather'), WEATHER, (w) => w.name);
   add($('set-traffic'), { light: 'Light', normal: 'Normal', heavy: 'Heavy (rush hour)' }, (v) => v);
-  add($('set-mode'), { race: 'Race', freeroam: 'Free Roam', cops: 'Cops & Robbers', chaos: 'Close-Call Chaos' }, (v) => v);
+  add($('set-mode'), {
+    race: 'Race',
+    team: 'Team Up (Green vs Gold)',
+    convoy: 'Convoy / Escort',
+    freeroam: 'Free Roam',
+    cops: 'Cops & Robbers',
+    chaos: 'Close-Call Chaos',
+    drag: 'Top Speed / Drag',
+  }, (v) => v);
 }
 
 export function renderLobby(L, myId) {
@@ -206,11 +214,19 @@ export function renderLobby(L, myId) {
 
   const ul = $('players');
   ul.textContent = '';
-  for (const p of L.players) {
+  const isTeam = L.settings?.mode === 'team';
+  L.players.forEach((p, idx) => {
     const li = el('li');
     const dot = el('i');
     dot.style.background = p.color;
     li.append(dot, el('b', '', p.name));
+    if (isTeam) {
+      const green = idx % 2 === 0;
+      const tb = el('span', 'badge', green ? 'TEAM GREEN' : 'TEAM GOLD');
+      tb.style.background = green ? '#16a34a' : '#eab308';
+      tb.style.color = green ? '#fff' : '#111';
+      li.appendChild(tb);
+    }
     if (p.id === L.hostId) li.appendChild(el('span', 'badge host', 'HOST'));
     if (p.id === myId) li.appendChild(el('span', 'badge you', 'YOU'));
     if (p.tune && p.tune.e > 0) li.appendChild(el('span', 'badge stage', 'STAGE ' + Math.min(3, p.tune.e | 0)));
@@ -218,7 +234,7 @@ export function renderLobby(L, myId) {
     const st = p.inRace ? (p.finished ? 'finished' : 'racing') : '';
     if (st) li.appendChild(el('span', 'badge st', st));
     ul.appendChild(li);
-  }
+  });
   $('player-count').textContent = `${L.players.length}/8`;
 
   const host = L.hostId === myId;

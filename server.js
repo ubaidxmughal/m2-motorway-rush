@@ -96,7 +96,7 @@ const VEHICLES = new Set(['cd70', 'superbike', 'h2rr', 'mehran', 'alto', 'cultus
 const ROUTES = new Set(['sprint', 'half', 'salt', 'rest', 'full']);
 const WEATHERS = new Set(['day', 'sunset', 'night', 'fog']);
 const DENSITY = new Set(['light', 'normal', 'heavy']);
-const MODES = new Set(['race', 'freeroam', 'cops', 'chaos']);
+const MODES = new Set(['race', 'team', 'convoy', 'freeroam', 'cops', 'chaos', 'drag']);
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 // garage tune shown to other players (visual mods + engine stage): whitelisted keys, small clamped integers
 const TUNE_MAX = { e: 3, s: 3, r: 3, ti: 3, sp: 2, g: 5, st: 3 };
@@ -117,7 +117,35 @@ function cleanTune(t) {
 }
 
 const rooms = new Map();
+const ltestRooms = new Map();
 let nextId = 1;
+
+function ltRoomMsg(r) {
+  return {
+    t: 'lt_room',
+    code: r.code,
+    hostId: r.hostId,
+    test: r.test,
+    diff: r.diff,
+    players: [...r.players.values()].map(q => ({
+      id: q.id, name: q.name, car: q.car, color: q.color,
+      stage: q.stage || 1, status: q.status || 'ready', time: q.time || 0,
+    })),
+  };
+}
+function ltBroadcast(r, msg, exceptId) {
+  const s = JSON.stringify(msg);
+  for (const q of r.players.values()) if (q.id !== exceptId) send(q.ws, s);
+}
+function ltLeave(p) {
+  const r = p.ltRoom;
+  if (!r) return;
+  p.ltRoom = null;
+  r.players.delete(p.id);
+  if (r.players.size === 0) { ltestRooms.delete(r.code); return; }
+  if (r.hostId === p.id) r.hostId = r.players.keys().next().value;
+  ltBroadcast(r, ltRoomMsg(r));
+}
 
 const cleanName = (s) =>
   String(s ?? '')
@@ -255,7 +283,7 @@ wss.on('connection', (ws) => {
   };
   ws.isAlive = true;
   ws.on('pong', () => (ws.isAlive = true));
-  ws.on('close', () => leave(player));
+  ws.on('close', () => { leave(player); ltLeave(player); });
   ws.on('error', () => {});
   ws.on('message', (buf) => {
     let m;
@@ -405,6 +433,70 @@ function handle(p, m) {
       if (!room) return;
       const text = String(m.text || '').slice(0, 60);
       if (text) broadcast(room, { t: 'chat', id: p.id, name: p.name, text });
+      return;
+    }
+
+    // ---- Multiplayer Driving Test rooms (test.html) ----
+    case 'lt_create': {
+      ltLeave(p);
+      let code;
+      do code = makeCode(); while (ltestRooms.has(code));
+      p.name = cleanName(m.name);
+      p.car = VEHICLES.has(m.car) ? m.car : 'mehran';
+      p.color = COLOR_RE.test(m.color) ? m.color : '#f3f5f7';
+      p.stage = 1; p.status = 'ready'; p.time = 0;
+      const r = {
+        code,
+        hostId: p.id,
+        test: String(m.test || 'lshape').slice(0, 16),
+        diff: String(m.diff || 'real').slice(0, 16),
+        players: new Map([[p.id, p]]),
+      };
+      ltestRooms.set(code, r);
+      p.ltRoom = r;
+      send(p.ws, { t: 'lt_welcome', id: p.id, ...ltRoomMsg(r) });
+      return;
+    }
+    case 'lt_join': {
+      ltLeave(p);
+      const code = String(m.code || '').toUpperCase().trim();
+      const r = ltestRooms.get(code);
+      if (!r) return send(p.ws, { t: 'lt_err', msg: 'Driving test room not found.' });
+      if (r.players.size >= 8) return send(p.ws, { t: 'lt_err', msg: 'Room is full (8 drivers).' });
+      p.name = cleanName(m.name);
+      p.car = VEHICLES.has(m.car) ? m.car : 'mehran';
+      p.color = COLOR_RE.test(m.color) ? m.color : '#f3f5f7';
+      p.stage = 1; p.status = 'ready'; p.time = 0;
+      r.players.set(p.id, p);
+      p.ltRoom = r;
+      send(p.ws, { t: 'lt_welcome', id: p.id, ...ltRoomMsg(r) });
+      ltBroadcast(r, ltRoomMsg(r), p.id);
+      return;
+    }
+    case 'lt_start': {
+      const r = p.ltRoom;
+      if (!r || r.hostId !== p.id) return;
+      r.test = String(m.test || r.test).slice(0, 16);
+      r.diff = String(m.diff || r.diff).slice(0, 16);
+      for (const q of r.players.values()) { q.stage = 1; q.status = 'driving'; q.time = 0; }
+      ltBroadcast(r, { t: 'lt_go', test: r.test, diff: r.diff, players: ltRoomMsg(r).players });
+      return;
+    }
+    case 'lt_st': {
+      const r = p.ltRoom;
+      if (!r) return;
+      p.stage = Math.max(1, Math.min(2, Number(m.stage) || 1));
+      p.status = String(m.status || 'driving').slice(0, 12);
+      p.time = num(m.time);
+      ltBroadcast(r, {
+        t: 'lt_st', id: p.id,
+        x: num(m.x), z: num(m.z), yaw: num(m.yaw), speed: num(m.speed),
+        stage: p.stage, status: p.status, time: p.time,
+      }, p.id);
+      return;
+    }
+    case 'lt_leave': {
+      ltLeave(p);
       return;
     }
   }

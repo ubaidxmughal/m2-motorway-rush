@@ -204,6 +204,7 @@ function treeClear(x, z, skipBld) { // [buildings] skipBld: the building layout 
   return skipBld || !bldBlocked(x, z); // [buildings] trees keep out of houses, walls, kilns
 }
 // median hedge: none inside an overpass pier or across a toll plaza
+const SHOW_MEDIAN_HEDGE = false; // [hedge] off: no oleander bushes along the median (rng still drawn, so the layout stays put)
 const hedgeClear = (z) => !CLEAR_IC.some((c) => Math.abs(z - c) < 4.5) && !CLEAR_TOLL.some((c) => Math.abs(z - c) < 25);
 function shrub(b, r, x, z, col) {
   const s = 0.8 + r() * 1.5;
@@ -1281,7 +1282,7 @@ export class World {
     for (let z = z0 - 1 - r() * 1.5; z > z1; z -= 1.6 + r() * 0.7) {
       if (inRiver(z)) continue;
       const hx = (r() - 0.5) * 0.3, hs = 0.85 + r() * 0.3; // drawn even when skipped: the rest of the layout stays put
-      if (hedgeClear(z)) b.veg.hedge(hx, z, hs);
+      if (SHOW_MEDIAN_HEDGE && hedgeClear(z)) b.veg.hedge(hx, z, hs);
     }
     // km posts: barriers.js (with reflectors) [wheels]
     roadChunk(this, b, lb, ch, i, z0, z1); // [road] km numbers, rumble strips, studs, chevrons, bridges, cuttings

@@ -358,7 +358,7 @@ export class Police {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.6), bend(new THREE.MeshBasicMaterial({ map: tex }), null, 'pol_board'));
     board.position.set(-19.2, 2.9, z + 50);
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.3, 0.1), galv);
-    post.position.set(-19.2, 1.15, z + 50.05);
+    post.position.set(-19.2, 1.15, z + 49.94);
     g.add(board, post);
     g.traverse((o) => (o.frustumCulled = false));
     this.group.add(g);

@@ -1033,8 +1033,9 @@ export class World {
   _roadSign(b, ch, z, tex, w = 4.2, h = 2.2, owned = false, x = -RAIL_X - 1.6) {
     const bottom = 2.0;
     for (const dx of [-w * 0.32, w * 0.32]) b.add('box', x + dx, (bottom + h * 0.8) / 2, z, 0.12, bottom + h * 0.8, 0.12, C.galv);
-    b.add('box', x, bottom + h / 2, z - 0.06, w + 0.1, h + 0.1, 0.06, C.galv);
-    this._signMesh(ch, tex, x, bottom + h / 2, z - 0.02, w, h, 0, owned);
+    // hang the board on the traffic (+z) side of the posts so they never cut across the text
+    b.add('box', x, bottom + h / 2, z + 0.09, w + 0.1, h + 0.1, 0.06, C.galv);
+    this._signMesh(ch, tex, x, bottom + h / 2, z + 0.13, w, h, 0, owned);
   }
 
   _sloganTex(en, ur, bg = '#1d4f91') {

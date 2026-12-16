@@ -332,7 +332,7 @@ function postSign(group, tex, x, z, w, h, ry = 0) {
     p.frustumCulled = false;
     group.add(p);
   }
-  return signMesh(group, tex, x, bottom + h / 2, z, w, h, ry);
+  return signMesh(group, tex, x + Math.sin(ry) * 0.09, bottom + h / 2, z + Math.cos(ry) * 0.09, w, h, ry);
 }
 
 // [signs] blue motorway service board: pictograms + name + distance (English and Urdu)

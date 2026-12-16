@@ -582,4 +582,12 @@ export function makeDog(color) {
   return { root, legs, anim: null, animate: (phase, amp) => animateLegs(legs, phase, amp) };
 }
 
+// [lamps] measured tail/brake lamp positions (height y, half-spacing x) on each car model so brake & night glows sit on the real lenses
+export const TAIL_AT = {
+  mehran: { y: 0.7, x: 0.5 }, alto: { y: 0.47, x: 0.4 }, cultus: { y: 0.86, x: 0.58 },
+  bolan: { y: 0.95, x: 0.56 }, city: { y: 0.92, x: 0.58 }, corolla: { y: 0.9, x: 0.56 },
+  police: { y: 0.9, x: 0.56 }, civic: { y: 0.9, x: 0.6 }, fortuner: { y: 1.22, x: 0.62 },
+  landcruiser: { y: 1.15, x: 0.68 }, hilux: { y: 1.09, x: 0.78 },
+};
+
 export const TRAFFIC_TYPES = ['mehran', 'alto', 'cultus', 'corolla', 'civic', 'city', 'police', 'fortuner', 'landcruiser', 'hilux', 'bolan', 'hiace', 'coach', 'truck', 'tanker', 'tractor'];

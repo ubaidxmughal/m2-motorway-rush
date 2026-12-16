@@ -53,7 +53,14 @@ const AO_FS = /* glsl */ `
 uniform sampler2D tDepth; uniform mat4 uInvProj; uniform vec2 uFull; uniform float uRadius, uProjScale;
 varying vec2 vUv;
 ${COMMON_FS}
-vec3 viewPos(vec2 uv) { float d = texture2D(tDepth, uv).x; vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+// depth and xy must come from the same texel centre: with xy from the raw uv and depth from the nearest texel, a
+// grazing road is rebuilt up to half a pixel off its own plane, and the AO draws that as dark stripes across the lanes
+vec3 viewPos(vec2 uv) {
+  ivec2 t = clamp(ivec2(uv * uFull), ivec2(0), ivec2(uFull) - 1);
+  float d = texelFetch(tDepth, t, 0).x;
+  vec4 p = uInvProj * vec4((vec2(t) + 0.5) / uFull * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+  return p.xyz / p.w;
+}
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 void main() {
   float d0 = texture2D(tDepth, vUv).x;

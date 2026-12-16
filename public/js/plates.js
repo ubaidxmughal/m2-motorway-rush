@@ -436,7 +436,7 @@ function artMat(variant, kind) {
 // ---------------------------------------------------------------- placement
 // plate height above the ground (m) at the front / rear, plate width; art: truck / bus back panel (centre y, w, h)
 const PLACE = {
-  mehran: { fy: 0.42, ry: 0.66 }, alto: { fy: 0.42, ry: 0.66 }, cultus: { fy: 0.42, ry: 0.7 },
+  mehran: { fy: 0.42, ry: 0.66 }, alto: { fy: 0.42, ry: 0.5 }, cultus: { fy: 0.42, ry: 0.7 }, // [lamps] alto: plate sits in the bumper between its low lamps
   corolla: { fy: 0.46, ry: 0.78 }, civic: { fy: 0.44, ry: 0.78 }, city: { fy: 0.44, ry: 0.78 },
   police: { fy: 0.46, ry: 0.78 }, fortuner: { fy: 0.5, ry: 0.95 }, landcruiser: { fy: 0.55, ry: 1.0 }, hilux: { fy: 0.5, ry: 0.8 },
   bolan: { fy: 0.42, ry: 0.78 }, hiace: { fy: 0.46, ry: 0.85 },

@@ -11,7 +11,7 @@
 import { setPlateSeed } from './plates.js'; // [plates]
 import { hash3 } from './rng.js';
 import { KM, LANE_X, ONC_X, LANE_SPEED, MEDIAN_HALF, RAIL_X, PLACES, SALT_LIMIT } from './config.js';
-import { MODELS, makeVehicle, makeCart, makeDog, DOG_COLORS, paintVehicle, charVehicle } from './vehicles.js';
+import { MODELS, TAIL_AT, makeVehicle, makeCart, makeDog, DOG_COLORS, paintVehicle, charVehicle } from './vehicles.js';
 import * as THREE from 'three';
 import { bend } from './bend.js';
 import { seatVehicle, seatCart, unseatVehicle } from './people.js'; // [people]
@@ -112,6 +112,7 @@ class Sim {
     this.events = [];
     this.snaps = [];
     this._removed = null;
+    this.playerObs = null; // [traffic] solo: the player's car as a lane obstacle (setPlayerBlock)
   }
 
   init({ seed, density, pStart, pEnd, wrap, ics }) {
@@ -307,7 +308,10 @@ class Sim {
   stepOnce() {
     const s = this.step, P = this.P, V = this.V, LEN = this.LEN;
     if (this.events.length) for (const ev of this.events) if (ev.step === s) this._apply(ev);
-    const obs = this.events.length ? this.events.filter((e) => s >= e.step && s < e.end) : EMPTY;
+    let obs = this.events.length ? this.events.filter((e) => s >= e.step && s < e.end) : EMPTY;
+    // [traffic] solo only (set via setPlayerBlock): the player's stopped car blocks its lane like a wreck,
+    // so followers brake and queue behind it instead of driving through
+    if (this.playerObs) obs = obs === EMPTY ? [this.playerObs] : obs.concat(this.playerObs);
 
     // [traffic] cars part-way through a lane change still fill their old lane: the cars behind them there keep
     // following them until they are mostly across (before this the follower drove straight into them)
@@ -607,6 +611,19 @@ export class Traffic {
     this.dogPool.push(d.view);
   }
 
+  // [traffic] solo only: the stopped player's car becomes a sim obstacle (traffic brakes, queues and
+  // honks behind it instead of driving through). p = { x, z, hw, hl } or null. NEVER call this in
+  // multiplayer: the sim must stay identical on every client, and they don't know where your car is.
+  setPlayerBlock(p) {
+    this.sim.playerObs = p
+      ? {
+          lanes: [0, 1, 2].map((L) => Math.abs(LANE_X[L] - p.x) < p.hw + 0.95),
+          back: -p.z - p.hl - 0.6,
+          front: -p.z + p.hl + 0.6,
+        }
+      : null;
+  }
+
   update(tMs, camZ, focusZ) {
     this.camZ = camZ; // [damage]
     const sim = this.sim;
@@ -778,61 +795,12 @@ export class Traffic {
     }
   }
 
-  // Stray dogs crossing the motorway (they wait in the median, then cross the other side)
-  _dogs(t, pMin, pMax, focusZ) {
-    const seen = this._seen;
-    seen.clear();
-    const s = this.seed + 400;
-    for (let k = Math.floor(pMin / 100), kEnd = Math.floor(pMax / 100); k <= kEnd; k++) {
-      if (hash3(s, k, 3) > 0.2) continue;
-      if (!this.wrap && k * 100 < this.pStart + 400) continue;
-      const z = -(k * 100 + 20 + hash3(s, k, 4) * 60);
-      const period = 26 + hash3(s, k, 5) * 14;
-      const ph = (t + hash3(s, k, 6) * period) % period;
-      const half = period / 2;
-      const back = ph >= half;
-      const q = back ? ph - half : ph;
-      let x, run = false;
-      const RUN = 4.4;
-      if (q < RUN) {
-        x = -19.5 + (q / RUN) * 18;
-        run = true;
-      } else if (q < 7) x = -0.9 + Math.sin(q * 3) * 0.2;
-      else if (q < 7 + RUN) {
-        x = 1.5 + ((q - 7) / RUN) * 18;
-        run = true;
-      } else x = 21;
-      if (back) x = -x;
-      const dir = back ? -1 : 1;
-      let a = this.dogs.get(k);
-      if (!a) {
-        const view = this.dogPool.pop() || makeDog(DOG_COLORS[Math.floor(hash3(s, k, 7) * DOG_COLORS.length)]);
-        this.scene.add(view.root);
-        a = { kind: 'dog', k, view, hw: 0.45, hl: 0.22, yaw: 0, speed: 0, big: false, type: 'dog', color: 0xc49a6c };
-        this.dogs.set(k, a);
-      }
-      a.x = x;
-      a.z = z + Math.sin(t * 0.7 + k) * 0.6;
-      a.running = run;
-      a.view.root.position.set(a.x, 0, a.z);
-      if (a.view.anim) {
-        // real dog: its own run / idle cycles; it looks around slowly while it waits in the median
-        a.view.root.rotation.y = run ? -dir * Math.PI / 2 : -dir * Math.PI / 2 + Math.sin(t * 0.45 + k) * 0.6;
-        this._animate(a.view.anim, a.z, run ? DOG_RUN : 0, true);
-      } else {
-        a.view.root.rotation.y = run ? -dir * Math.PI / 2 : -dir * Math.PI / 2 + Math.sin(t + k) * 0.8;
-        a.view.root.position.y = run ? Math.abs(Math.sin(t * 14)) * 0.08 : 0;
-        a.view.animate(t * 16, run ? 0.9 : 0.05);
-      }
-      seen.add(k);
-      if (Math.abs(a.z - focusZ) < 45) this.near.push(a);
-    }
-    for (const [k, a] of this.dogs) {
-      if (!seen.has(k)) {
-        this._releaseDog(a);
-        this.dogs.delete(k);
-      }
-    }
+  // [dogs] removed: stray dogs no longer cross the motorway (they startled players into crashes and the
+  // player asked for them to go). The map / pool / cine plumbing stays so nothing else needs to change.
+  _dogs() {
+    if (!this.dogs.size) return;
+    for (const d of this.dogs.values()) this._releaseDog(d);
+    this.dogs.clear();
   }
 
   // gait follows ground speed; the mixer only runs for animals near the camera (far ones hold their pose)
@@ -962,7 +930,8 @@ export class Traffic {
     const blink = Math.floor(t * 3) % 2 === 0;
     const beacon = Math.floor(t * 5) % 2;
     for (const a of this.views.values()) {
-      const hw = a.hw * 0.72, y = a.big ? 1.05 : 0.85, zb = a.z + a.hl + 0.05;
+      const tl = TAIL_AT[a.type];
+      const hw = tl ? tl.x : a.hw * 0.72, y = tl ? tl.y : a.big ? 1.05 : 0.85, zb = a.z + a.hl + 0.05;
       if (a.brake) {
         glow.add(a.x - hw, y, zb, 0.95, 1, 0.07, 0.04, 0.9); // [render] smaller halos: real bloom now adds the glow
         glow.add(a.x + hw, y, zb, 0.95, 1, 0.07, 0.04, 0.9);

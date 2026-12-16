@@ -16,7 +16,7 @@ import { Net } from './net.js';
 import { Player, createRiderPivot } from './player.js';
 import { HorseAudio, horseFpvCam } from './horse.js'; // [horse]
 import { Remotes } from './remote.js';
-import { makeVehicle, getModel } from './vehicles.js';
+import { makeVehicle, getModel, TAIL_AT } from './vehicles.js';
 import { loadModels, loadHd, hdKey } from './models.js'; // [cars] + high-detail player cars
 import * as UI from './ui.js';
 import { initMenu } from './menu2.js'; // [menu2]
@@ -579,24 +579,32 @@ function rearMirror() {
   mirror.el.style.width = w + 'px';
   mirror.el.style.height = h + 'px';
   if (mirror.n++ % 2 === 0) { // the world behind, every other frame
-    const c = mirror.cam, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), hgt = (p.view.h || 1.4) + 0.25;
+    const c = mirror.cam, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), hgt = (p.view.h || 1.4) + 0.35;
     c.position.set(p.x, hgt, p.z);
-    c.lookAt(p.x - fx * 40, hgt - 1.4, p.z - fz * 40);
+    c.lookAt(p.x - fx * 40, hgt - 1.1, p.z - fz * 40);
+    const vis = p.view.root.visible;
+    p.view.root.visible = false; // [mirror] never the player's own roof as a black lump in the middle
     renderer.setRenderTarget(mirror.rt);
     renderer.clear();
     renderer.render(scene, c);
+    p.view.root.visible = vis;
   }
-  const cv = renderer.domElement.height / renderer.getPixelRatio();
+  // [mirror] map the frame's on-screen rect through the canvas's REAL size: exact at any adaptive render
+  // resolution (the strip used to spill out of its frame once the fps-based pixel-ratio scaling kicked in)
+  const dom = renderer.domElement, rect = dom.getBoundingClientRect(), pr = renderer.getPixelRatio();
+  const bw = dom.width / pr, bh = dom.height / pr; // canvas buffer in three's viewport units
+  const sx = bw / rect.width, sy = bh / rect.height;
+  const vx = (x - rect.left) * sx, vw = w * sx, vh = h * sy, vy = bh - (y - rect.top + h) * sy;
   renderer.setRenderTarget(null);
   renderer.setScissorTest(true);
-  renderer.setScissor(x, cv - y - h, w, h);
-  renderer.setViewport(x, cv - y - h, w, h);
+  renderer.setScissor(vx, vy, vw, vh);
+  renderer.setViewport(vx, vy, vw, vh);
   const ac = renderer.autoClear;
   renderer.autoClear = false;
   renderer.render(mirror.q, mirror.qc);
   renderer.autoClear = ac;
   renderer.setScissorTest(false);
-  renderer.setViewport(0, 0, W, cv);
+  renderer.setViewport(0, 0, bw, bh);
 }
 
 function updateRace(dt, rdt, scale) {
@@ -642,6 +650,11 @@ function updateRace(dt, rdt, scale) {
   }
   pickSpectate();
   const focusZ = S.spec ? S.spec.z : p ? (p.crashed ? p.crashPos.z : p.z) : S.startZ;
+  // [traffic] solo only: a stopped / crashed player becomes a sim obstacle, so the cars behind brake and
+  // queue instead of driving through. Never in multiplayer — the traffic sim must stay identical on every
+  // client, and the other clients don't know where your car is.
+  const soloBlock = S.race && S.race.participants.length === 1 && p && !S.spec && (p.crashed || p.speed < 6);
+  traffic.setPlayerBlock(soloBlock ? (p.crashed ? { x: p.crashPos.x, z: p.crashPos.z, hw: p.hw, hl: p.hl } : p) : null);
   traffic.update(nowS - S.epoch - S.trafficLag, camera.position.z, p ? (p.crashed ? p.crashPos.z : p.z) : focusZ);
   updateDogCine(dt, rdt); // [cine] after traffic: the struck dog is ours until it runs off
   updateCrashCine(rdt); // [cine]
@@ -741,12 +754,45 @@ function collide(p) {
       continue;
     }
     const limit = p.spec.bump * (o.kind === 'cart' ? 0.8 : 1);
-    if (impact > limit) {
+    // [crash] three tiers now: scrape (bump), hard hit (dents + speed loss, no cutscene), and only a
+    // genuinely heavy impact totals the car and plays the slow-motion crash film.
+    if (impact > limit * 1.9) {
       crash(p, o, hit, impact, side);
+      return;
+    }
+    if (impact > limit) {
+      hardHit(p, o, hit, impact, side);
       return;
     }
     bump(p, o, hit, impact, side);
   }
+}
+
+// [crash] middle tier: a proper thump — real dents, sparks, a hard speed hit — but no totalled car
+// and no 6-second slow-mo movie for a fender-bender.
+function hardHit(p, o, hit, impact, side) {
+  p.x += hit.nx * (hit.depth + 0.03);
+  if (side) {
+    p.vx = hit.nx * (3 + impact * 0.55);
+    p.speed *= 0.9;
+  } else {
+    p.z += hit.nz * (hit.depth + 0.03);
+    if (hit.nz > 0) p.speed = Math.max(0, Math.min(p.speed, (o.speed || 0) * 0.6));
+    else p.speed = Math.max(p.speed, (o.speed || 0) + 1.5);
+  }
+  S.combo = 0;
+  S.comboT = 0;
+  if (S.bumpT > 0) return;
+  S.bumpT = 0.5;
+  if (!p.isHorse) {
+    dmgfx.hit(p, o, hit, impact, false); // [damage]
+    dmgfx.damage(p, 0.06 + Math.min(0.12, impact * 0.008)); // more than a scrape, less than a wreck
+  }
+  sound.crash(Math.min(0.9, impact / 16));
+  hud.doFlash();
+  effects.sparkBurst(p.x - hit.nx * p.hw, 0.6, p.z - hit.nz * p.hl, Math.round(14 + impact * 5), 0, -p.speed * 0.6, 3);
+  effects.shake = Math.max(effects.shake, 0.3 + impact * 0.025);
+  hud.popup('HARD HIT!', 'bad');
 }
 
 function hitDog(p, o, impact) {
@@ -1092,13 +1138,21 @@ function scoring(p, dt) {
       if (gap < 1.1 && p.speed > 22 && dv > 4) closeCall(p, o, gap);
     }
     o._pr = rel;
-    if (o.kind === 'car' && !o._honk) {
+    if (o.kind === 'car') {
       const behind = o.z - p.z - o.hl - p.hl;
-      if (behind > 0 && behind < 20 && o.speed - p.speed > 4 && Math.abs(o.x - p.x) < 1.7) {
+      const lined = behind > 0 && Math.abs(o.x - p.x) < 1.7;
+      if (!o._honk && lined && behind < 20 && o.speed - p.speed > 4) {
         o._honk = true;
         if (o.big) sound.truckHorn(0.8, clamp((o.x - p.x) / 12, -1, 1)); // [audio] pan
         else sound.carHorn(0.7, clamp((o.x - p.x) / 12, -1, 1));
         hud.warning(o.big ? 'Truck right behind you!' : 'Car behind — move over!');
+      }
+      // [traffic] queued behind a stopped player: impatient honks every few seconds until the lane clears
+      o._hT = (o._hT || 0) - dt;
+      if (lined && behind < 14 && p.speed < 4 && o.speed < 3 && o._hT <= 0) {
+        o._hT = 2.5 + Math.random() * 3.5;
+        if (o.big) sound.truckHorn(0.7, clamp((o.x - p.x) / 12, -1, 1));
+        else sound.carHorn(0.8, clamp((o.x - p.x) / 12, -1, 1));
       }
     } else if (o.kind === 'cart' && !o.dead && !o._bray && Math.abs(o.z - p.z) < 30) {
       o._bray = true;
@@ -1238,10 +1292,11 @@ function ambientEffects(dt) {
 }
 
 // brake / tail / head light glows for player-driven vehicles
-function vehicleGlow(x, z, yaw, hw, hl, bike, braking, night) {
+function vehicleGlow(x, z, yaw, hw, hl, bike, braking, night, type) {
   const s = Math.sin(yaw), c = Math.cos(yaw);
-  const y = bike ? 0.92 : 0.82;
-  for (const lx of bike ? [0] : [-hw * 0.72, hw * 0.72]) {
+  const t = TAIL_AT[type];
+  const y = bike ? 0.92 : t ? t.y : 0.82;
+  for (const lx of bike ? [0] : t ? [-t.x, t.x] : [-hw * 0.72, hw * 0.72]) {
     const gx = x + lx * c + (hl + 0.04) * s, gz = z - lx * s + (hl + 0.04) * c;
     // [integrate] the chase camera sits ~6 m behind: 0.95 / 0.6 m halos read as big red blobs at night (bloom adds the rest)
     if (braking) glow.add(gx, y, gz, 0.62, 1, 0.07, 0.04, 0.9); // [render] smaller halos: real bloom now adds the glow
@@ -1264,9 +1319,9 @@ function lights() {
   police.lights(glow, night); // [police]
   rest.glow(glow, night, camera.position.z); // [rest]
   const p = S.player;
-  if (p && !p.crashed && p.view.root.visible && S.camMode !== CAM_COCKPIT && !p.isHorse) vehicleGlow(p.x, p.z, p.yaw, p.hw, p.hl, p.isBike, p.braking, night); // [cockpit] no own flare inside the car; [horse] no lights
-  for (const e of remotes.map.values()) if (e.s && !e.crashed && e.visible && e.spec.kind !== 'horse') vehicleGlow(e.x, e.z, e.yaw, e.hw, e.hl, e.spec.kind === 'bike', e.braking, night);
-  if (preview && !preview.isHorse && night > 0.01) vehicleGlow(PREVIEW.x, kmToZ(PREVIEW.km), -0.1, preview.w / 2, preview.l / 2, preview.l < 2.5, false, night);
+  if (p && !p.crashed && p.view.root.visible && S.camMode !== CAM_COCKPIT && !p.isHorse) vehicleGlow(p.x, p.z, p.yaw, p.hw, p.hl, p.isBike, p.braking, night, p.view.type); // [cockpit] no own flare inside the car; [horse] no lights
+  for (const e of remotes.map.values()) if (e.s && !e.crashed && e.visible && e.spec.kind !== 'horse') vehicleGlow(e.x, e.z, e.yaw, e.hw, e.hl, e.spec.kind === 'bike', e.braking, night, e.spec.model);
+  if (preview && !preview.isHorse && night > 0.01) vehicleGlow(PREVIEW.x, kmToZ(PREVIEW.km), -0.1, preview.w / 2, preview.l / 2, preview.l < 2.5, false, night, preview.type);
   glow.end();
 }
 

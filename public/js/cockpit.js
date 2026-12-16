@@ -847,7 +847,7 @@ export class Cockpit {
     if (this.gauges && this.frame % 2 === 1) this.gauges.draw(p, S, night, 0.033);
     const steer = clamp((p.view && S?.inp?.steer) || 0, -1, 1);
     this.wang = (this.wang || 0) + (-steer * 1.1 - (this.wang || 0)) * Math.min(1, (this.dt || 0.016) * 14); // [cockpit2] eased wheel angle
-    if (this.rhdSpin) this.rhdSpin.rotation.z = this.wang; // [cockpit] driving-test RHD wheel spin
+    if (this.rhdSpin) this.rhdSpin.rotation.z = -this.wang; // [cockpit] driving-test RHD wheel spin (negated for root.scale.z = -1)
     if (this.spin && this.wheelAxis) {
       if (this.own) this.spin.quaternion.setFromAxisAngle(this.wheelAxis, this.wang).multiply(this.spinBase); // [cockpit3] tilt kept
       else this.spin.quaternion.setFromAxisAngle(this.wheelAxis, this.wang);

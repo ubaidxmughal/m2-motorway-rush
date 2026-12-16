@@ -717,17 +717,6 @@ function updateRace(dt, rdt, scale) {
   for (const e of remoteEvents) remoteCrashFx(e);
   dmgfx.update(dt, S, traffic, camera, S.night); // [damage]
   dmgfx.hud(!!p && !p.isHorse); // [damage] [horse]
-  if (p && !p.isHorse && (p.dmg || 0) >= 0.995 && S.race && !S.towing) { // [damage] 100% damaged -> tow to workshop
-    S.towing = true;
-    hud.bigText('CAR TOTALLED!', '100% damaged — towing to the workshop…', 'crash', 2.2);
-    setTimeout(() => {
-      S.towing = false;
-      if (!S.race) return;
-      leaveToMenu();
-      garage.onShop(true);
-      UI.toast('Your car is 100% damaged — repair it here in the workshop.');
-    }, 2000);
-  }
   updateCamera(rdt, false);
   updateHud(p, raceT);
   updateRage(rdt); // [rage]
@@ -1230,12 +1219,27 @@ function closeCall(p, o, gap) {
   roadRage(p, o);
 }
 
-// [rage] a cut-up driver leans on the horn and shouts out of the window (speech bubble above his car)
+// [rage] a cut-up driver leans on the horn and shouts out of the window (speech bubble on the right)
 const RAGE = [
   ['Oye! Baap ki sarak hai?', 'اوئے! باپ کی سڑک ہے؟'], ['Kuttay ka bacha!', 'کتے کا بچہ!'], ['Andha hai kya?', 'اندھا ہے کیا؟'],
   ['Dimagh kharab hai tera?', 'دماغ خراب ہے تیرا؟'], ['Ullu ka pattha!', 'الو کا پٹھا!'], ['Licence kahan se liya?', 'لائسنس کہاں سے لیا؟'],
   ['Marwaye ga kya?', 'مروائے گا کیا؟'], ['Aaram se, jahil!', 'آرام سے، جاہل!'], ['Gaari hai ya jahaz?', 'گاڑی ہے یا جہاز؟'],
   ['Abay ruk, batata hoon!', 'ابے رک، بتاتا ہوں!'], ['Ghar pe koi intezar nahi kar raha?', 'گھر پہ کوئی انتظار نہیں کر رہا؟'],
+  ['Oye Chacha, aaram se!', 'اوئے چاچا، آرام سے!'], ['Abay Hero! Brake bhi hoti hai!', 'ابے ہیرو! بریک بھی ہوتی ہے!'],
+  ['Chawal insaan, dekh ke chala!', 'چول انسان، دیکھ کے چلا!'], ['Oye Vin Diesel ki sasti copy!', 'اوئے ون ڈیزل کی سستی کاپی!'],
+  ['Bhai F1 nahi hai, M-2 hai!', 'بھائی ایف ون نہیں ہے، ایم ٹو ہے!'], ['Panga na le, police bulata hoon!', 'پنگا نہ لے، پولیس بلاتا ہوں!'],
+  ['Kahan bhaag raha hai, biryani khatam ho rahi hai?', 'کہاں بھاگ رہا ہے، بریانی ختم ہو رہی ہے؟'],
+  ['Sheeshe kis liye lagaye hain?', 'شیشے کس لیے لگائے ہیں؟'], ['Oye Paindu, lane mein reh!', 'اوئے پینڈو، لین میں رہ!'],
+  ['Thok de ga kya, pagal?', 'ٹھوک دے گا کیا، پاگل؟'], ['Jani, itni jaldi kis cheez ki hai?', 'جانی، اتنی جلدی کس چیز کی ہے؟'],
+  ['Ustad, indicator naam ki cheez hoti hai!', 'استاد، انڈیکیٹر نام کی چیز ہوتی ہے!'],
+  ['Mera bumper bacha hai, shukar kar!', 'میرا بمپر بچا ہے، شکر کر!'],
+  ['Tera baap motorway bana ke gaya tha?', 'تیرا باپ موٹروے بنا کے گیا تھا؟'],
+  ['Oye Shahrukh Khan ke chachay, gaari chala!', 'اوئے شاہ رخ خان کے چچے، گاڑی چلا!'], ['Mamu, sateliite pe dekh raha hai kya?', 'ماموں، سیٹیلائٹ پہ دیکھ رہا ہے کیا؟'],
+  ['Bhai, ye gaari hai ya rickshaw ka ghar?', 'بھائی، یہ گاڑی ہے یا رکشے کا گھر؟'], ['Oye Lahore wale, Lahore mein bhi aise nahi chalte!', 'اوئے لاہور والے، لاہور میں بھی ایسے نہیں چلتے!'],
+  ['Teri gaari ka steering kahan se khareeda, Ali Baba se?', 'تیری گاڑی کا سٹیئرنگ کہاں سے خریدا، علی بابا سے؟'], ['Aaj tu Mama ke ghar nahi, hospital pohanchega!', 'آج تو ماما کے گھر نہیں، ہسپتال پہنچے گا!'],
+  ['Bhai ka dimagh ghar pe reh gaya?', 'بھائی کا دماغ گھر پہ رہ گیا؟'], ['Yeh Motorway hai, Chachu ka dhaba nahi!', 'یہ موٹروے ہے، چاچو کا ڈھابہ نہیں!'],
+  ['Oye Nawab, gaari ko bhi neend aa rahi hai?', 'اوئے نواب، گاڑی کو بھی نیند آ رہی ہے؟'], ['Itna tez kahan jana hai, Karachi?', 'اتنا تیز کہاں جانا ہے، کراچی؟'],
+  ['Koi sharam hoti hai ya nahi?', 'کوئی شرم ہوتی ہے یا نہیں؟'], ['Abay sun! Gaari ki chabi kahan hai, jeb mein?', 'ابے سن! گاڑی کی چابی کہاں ہے، جیب میں؟'],
 ];
 const rage = { el: null, o: null, t: 0, next: 0, last: -1 };
 function roadRage(p, o) {
@@ -1248,8 +1252,8 @@ function roadRage(p, o) {
   if (!rage.el) {
     rage.el = document.createElement('div');
     rage.el.id = 'rage';
-    // [rage] pinned to the centre-top of the screen (not over the car) so it can be read
-    rage.el.style.cssText = 'position:fixed;left:50%;top:14%;z-index:30;pointer-events:none;max-width:420px;padding:10px 18px 12px;border-radius:14px;background:#fff;color:#111;font:700 20px/1.25 system-ui,sans-serif;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35);transform:translate(-50%,0);opacity:0;transition:opacity .15s';
+    // [rage] pinned to the right side of the screen so it never blocks the road ahead
+    rage.el.style.cssText = 'position:fixed;right:18px;top:18%;z-index:30;pointer-events:none;max-width:340px;padding:10px 16px 12px;border-radius:14px;background:#fff;color:#111;font:700 18px/1.25 system-ui,sans-serif;text-align:right;box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:0;transition:opacity .15s';
     document.body.appendChild(rage.el);
   }
   rage.el.innerHTML = `${RAGE[i][0]}<div style="font:600 20px/1.4 'Noto Nastaliq Urdu',serif;direction:rtl;color:#333">${RAGE[i][1]}</div>`;

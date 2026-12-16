@@ -215,6 +215,42 @@ html, body {
   text-transform: uppercase; color: #8fb89e; margin: 16px 0 8px;
 }
 
+.name-row { display: flex; gap: 8px; align-items: center; }
+#driver-name-input {
+  flex: 1; background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.16); border-radius: 11px;
+  padding: 9px 12px; color: #fff; font-size: 13px; font-weight: 600;
+  outline: none; user-select: text; -webkit-user-select: text;
+}
+#driver-name-input:focus { border-color: #ffd766; background: rgba(255,255,255,0.1); }
+.btn-license-mini {
+  padding: 9px 13px; border-radius: 11px; border: 1px solid #ffd766;
+  background: linear-gradient(135deg, rgba(255,215,102,0.22), rgba(180,130,20,0.25));
+  color: #ffd766; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.btn-license-mini:hover { background: rgba(255,215,102,0.32); }
+
+.test-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.test-opt {
+  position: relative;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px; padding: 9px 11px; color: #e2eee6; text-align: left;
+  cursor: pointer; transition: all 0.15s ease;
+}
+.test-opt.full { grid-column: 1 / -1; border-color: rgba(255,215,102,0.42); background: rgba(16,110,55,0.22); }
+.test-opt:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,215,102,0.45); }
+.test-opt.active {
+  background: linear-gradient(135deg, rgba(16, 110, 55, 0.6), rgba(8, 60, 30, 0.78));
+  border-color: #ffd766; box-shadow: 0 0 0 1px rgba(255,215,102,0.35);
+}
+.test-opt b { display: block; font-size: 12.5px; color: #fff; }
+.test-opt small { display: block; font-size: 10.5px; color: #9cc4aa; margin-top: 2px; }
+.test-opt.passed::after {
+  content: 'PASSED'; position: absolute; top: 8px; right: 8px;
+  font-size: 9px; font-weight: 900; letter-spacing: 0.06em;
+  padding: 2px 6px; border-radius: 5px; background: #16a34a; color: #fff;
+}
+
 .car-grid {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
   max-height: 210px; overflow-y: auto; padding-right: 4px;
@@ -333,6 +369,15 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
 }
 .btn-ghost:hover { background: rgba(255,255,255,0.13); }
 
+.btn-gold {
+  flex: 1; padding: 14px 18px; border-radius: 13px; border: 1px solid #ffe599;
+  background: linear-gradient(135deg, #eab308, #b45309);
+  color: #140c02; font-size: 14px; font-weight: 900; letter-spacing: 0.02em;
+  cursor: pointer; box-shadow: 0 10px 26px rgba(234, 179, 8, 0.35);
+  transition: all 0.15s ease;
+}
+.btn-gold:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
 /* ---- Result / DLIMS License Card ---- */
 .license-card {
   margin-top: 14px;
@@ -346,14 +391,40 @@ body.cine-on #toast, body.cine-on #mirrors-layer, body.cine-on #howto { display:
   background: linear-gradient(135deg, #4a1212, #2b0808 65%, #3d0f0f);
   border-color: #f87171;
 }
+.license-card.fail .license-body { display: none; }
 .license-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.18); padding-bottom: 10px; margin-bottom: 12px; }
-.license-top b { font-size: 13px; letter-spacing: 0.08em; color: #ffd766; }
+.license-top b { font-size: 12px; letter-spacing: 0.08em; color: #ffd766; }
 .license-card.fail .license-top b { color: #fca5a5; }
 .license-stamp {
-  font-size: 12px; font-weight: 900; padding: 4px 10px; border-radius: 6px;
+  font-size: 11px; font-weight: 900; padding: 4px 10px; border-radius: 6px;
   background: #22c55e; color: #052e16; letter-spacing: 0.08em;
 }
 .license-card.fail .license-stamp { background: #ef4444; color: #fff; }
+.license-body {
+  display: flex; gap: 14px; align-items: center;
+  background: rgba(0,0,0,0.24); border: 1px solid rgba(255,215,102,0.22);
+  border-radius: 12px; padding: 12px 14px; margin-bottom: 12px;
+}
+.license-emblem {
+  width: 66px; height: 66px; border-radius: 12px; flex-shrink: 0;
+  background: linear-gradient(145deg, #01411c, #0a6b33);
+  border: 1.5px solid #ffd766;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #ffd766; text-align: center;
+}
+.emblem-crescent { font-size: 28px; line-height: 1; }
+.license-emblem small { font-size: 7px; font-weight: 900; letter-spacing: 0.06em; margin-top: 3px; color: #d1fae5; }
+.license-fields { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.lf-row span { display: block; font-size: 9px; letter-spacing: 0.1em; color: #8fb89e; font-weight: 700; }
+.lf-row b { display: block; font-size: 13px; color: #fff; font-weight: 800; margin-top: 1px; }
+.license-tests {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
+}
+.lic-badge {
+  font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+  background: rgba(255,255,255,0.08); color: #9ab8a5; border: 1px solid rgba(255,255,255,0.12);
+}
+.lic-badge.done { background: rgba(34,197,94,0.22); color: #86efac; border-color: rgba(134,239,172,0.45); }
 .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .stat-item { background: rgba(0,0,0,0.28); border-radius: 10px; padding: 10px; text-align: center; }
 .stat-item small { display: block; font-size: 10px; color: #a7c9b3; text-transform: uppercase; letter-spacing: 0.08em; }

@@ -17,6 +17,7 @@ const hudTime = document.getElementById('hud-time');
 const hudCones = document.getElementById('hud-cones');
 const pillCones = document.getElementById('pill-cones');
 const hudStage = document.getElementById('hud-stage');
+const hudTestName = document.getElementById('hud-test-name');
 const phaseBanner = document.getElementById('phase-banner');
 const phaseText = document.getElementById('phase-text');
 const toastEl = document.getElementById('toast');
@@ -81,7 +82,50 @@ const CAM_MODES = [
   { id: 'top',   label: 'TOP-DOWN' },
 ];
 
+// ---- Test Definitions ----
+const TEST_ORDER = ['lshape', 'parallel', 'bay', 'slalom', 'threepoint'];
+const TESTS = {
+  lshape:     { name: 'L-Shape Reverse',  short: 'L-Shape',       stages: 2, allowAdjust: false, examinerPos: [6.2, 2.5] },
+  parallel:   { name: 'Parallel Parking', short: 'Parallel Park', stages: 2, allowAdjust: true,  examinerPos: [-5.2, 0] },
+  bay:        { name: 'Reverse Bay Park', short: 'Reverse Bay',   stages: 2, allowAdjust: true,  examinerPos: [-8.2, 0] },
+  slalom:     { name: 'S-Curve Slalom',   short: 'S-Curve',       stages: 1, allowAdjust: false, examinerPos: [-7.5, 0] },
+  threepoint: { name: '3-Point Turn',     short: '3-Point Turn',  stages: 2, allowAdjust: true,  examinerPos: [-6.8, 0] },
+};
+
+const STORAGE_PASSED = 'dlims-passed-tests';
+const STORAGE_NAME = 'dlims-driver-name';
+const STORAGE_LICNO = 'dlims-license-no';
+
+function loadPassedTests() {
+  try { return new Set(JSON.parse(localStorage.getItem(STORAGE_PASSED) || '[]')); }
+  catch { return new Set(); }
+}
+const passedTests = loadPassedTests();
+function savePassedTest(id) {
+  passedTests.add(id);
+  try { localStorage.setItem(STORAGE_PASSED, JSON.stringify([...passedTests])); } catch {}
+  syncTestBadges();
+}
+function getLicenseNo() {
+  let no = localStorage.getItem(STORAGE_LICNO);
+  if (!no) {
+    no = 'PK-DL-' + String(Math.floor(100000 + Math.random() * 900000));
+    try { localStorage.setItem(STORAGE_LICNO, no); } catch {}
+  }
+  return no;
+}
+function getDriverName() {
+  const inp = document.getElementById('driver-name-input');
+  const val = (inp?.value || localStorage.getItem(STORAGE_NAME) || '').trim();
+  return val || 'PAKISTAN DRIVER';
+}
+
 // ---- State ----
+let selectedMode = 'exam'; // 'exam' | 'lshape' | 'parallel' | 'bay' | 'slalom' | 'threepoint'
+let activeTest = 'lshape';
+let examIdx = 0;
+let examTotalTime = 0;
+let examTotalCones = 0;
 let selectedCar = 'mehran';
 let selectedColor = '#f3f5f7';
 let selectedDiff = 'real';
@@ -719,14 +763,79 @@ function addZone(parent, x1, z1, x2, z2, color) {
   addLine(parent, x1, z2, x1, z1, 0xeeeeea, 0.1);
 }
 
-// Stop boxes. Practice leaves room. The real exam box is only a little longer than the car.
+function slalomCenterX(z) {
+  if (z >= 9 || z <= -9) return 0;
+  const s = (z + 9) / 18;
+  return 3.3 * Math.sin(s * Math.PI * 2) * Math.sin(s * Math.PI);
+}
+
+// Stop boxes & test geometry. Practice leaves room. The real exam box is only a little longer than the car.
 function zones() {
   const hw = trackW / 2;
-  const zTop = -11.0;
-  const zInner = zTop + trackW;
   const pad = diffNow().boxPad;
   const half = car.l * 0.5 + pad;
   const margin = 0.12;
+
+  if (activeTest === 'parallel') {
+    const laneW = Math.max(trackW, 3.6);
+    const laneL = -laneW / 2;
+    const laneR = laneW / 2;
+    const bayW = car.w + (selectedDiff === 'real' ? 0.95 : selectedDiff === 'official' ? 1.25 : 1.55);
+    const bayL = car.l + (selectedDiff === 'real' ? 1.65 : selectedDiff === 'official' ? 2.15 : 2.75);
+    return {
+      laneL, laneR, bayW, bayL, zStart: 11.2, zTop: -11.2,
+      startX1: laneL + margin, startX2: laneR - margin,
+      startZ1: 7.4 - half, startZ2: Math.min(11.0, 7.4 + half),
+      pullX1: laneL + margin, pullX2: laneR - margin,
+      pullZ1: Math.max(-10.8, -7.2 - half), pullZ2: -bayL / 2 - 0.5,
+      bayX1: laneR + 0.05, bayX2: laneR + bayW - 0.08,
+      bayZ1: -bayL / 2 + 0.08, bayZ2: bayL / 2 - 0.08,
+    };
+  }
+
+  if (activeTest === 'bay') {
+    const laneW = selectedDiff === 'real' ? 5.2 : selectedDiff === 'official' ? 5.8 : 6.4;
+    const laneL = -laneW;
+    const laneR = 0;
+    const bayW = car.w + (selectedDiff === 'real' ? 1.05 : selectedDiff === 'official' ? 1.35 : 1.7);
+    const bayL = car.l + (selectedDiff === 'real' ? 1.15 : selectedDiff === 'official' ? 1.55 : 2.0);
+    return {
+      laneL, laneR, bayW, bayL, zStart: 11.2, zTop: -11.2,
+      startX1: laneL + 0.4, startX2: laneR - 0.4,
+      startZ1: 7.4 - half, startZ2: Math.min(11.0, 7.4 + half),
+      pullX1: laneL + 0.3, pullX2: laneR - 0.3,
+      pullZ1: Math.max(-10.8, -7.4 - half), pullZ2: -bayW / 2 - 0.9,
+      bayX1: laneR + 0.05, bayX2: laneR + bayL - 0.08,
+      bayZ1: -bayW / 2 + 0.08, bayZ2: bayW / 2 - 0.08,
+    };
+  }
+
+  if (activeTest === 'slalom') {
+    const sw = (trackW + 0.6) / 2;
+    return {
+      sw, zStart: 13.0, zTop: -13.0,
+      startX1: -sw + margin, startX2: sw - margin,
+      startZ1: 9.0, startZ2: 12.8,
+      endX1: -sw + margin, endX2: sw - margin,
+      endZ1: -12.8, endZ2: -8.6,
+    };
+  }
+
+  if (activeTest === 'threepoint') {
+    const roadW = selectedDiff === 'real' ? 7.2 : selectedDiff === 'official' ? 8.0 : 9.0;
+    const rhw = roadW / 2;
+    return {
+      rhw, zStart: 11.5, zTop: -10.5,
+      turnX1: -rhw + margin, turnX2: rhw - margin,
+      turnZ1: -5.0, turnZ2: 3.5,
+      endX1: -rhw + margin, endX2: rhw - margin,
+      endZ1: 5.2, endZ2: 11.2,
+    };
+  }
+
+  // Default: L-Shape
+  const zTop = -11.0;
+  const zInner = zTop + trackW;
   return {
     hw, zTop, zInner,
     startX1: -hw + margin, startX2: hw - margin,
@@ -745,36 +854,12 @@ function buildTrack() {
   cones = [];
 
   trackW = diffNow().width;
-  const hw = trackW / 2;
-  const zStart = 11.0;
-  const zTop = -11.0;
-  const zInner = zTop + trackW;
-  const xEnd = 14.5;
+  const step = diffNow().coneStep;
   const box = zones();
 
-  // Painted Start Box (Green) & End Box (Blue)
-  addZone(trackGroup, box.startX1, box.startZ1, box.startX2, box.startZ2, 0x22c55e);
-  addZone(trackGroup, box.endX1, box.endZ1, box.endX2, box.endZ2, 0x3b82f6);
-
-  // Outer & Inner yellow boundary lines
-  addLine(trackGroup, -hw, zStart, -hw, zTop);         // Left outer wall
-  addLine(trackGroup, -hw, zTop, xEnd, zTop);          // Top outer wall
-  addLine(trackGroup, xEnd, zTop, xEnd, zInner);       // Far right end wall
-  addLine(trackGroup, hw, zStart, hw, zInner);         // Inner vertical wall
-  addLine(trackGroup, hw, zInner, xEnd, zInner);       // Inner horizontal wall
-  addLine(trackGroup, -hw, zStart, hw, zStart, 0xeeeeea, 0.14); // Start line
-  layLabel('START', 0, zStart + 1.2, 0, '#eeeeea');
-  layLabel('STOP', xEnd - 0.9, (zTop + zInner) / 2, -Math.PI / 2, '#eeeeea');
-
-  // Real concrete barriers just outside the cone lines
-  placeBarriers(-hw - 1.85, zStart, -hw - 1.85, zTop - 1.2);
-  placeBarriers(-hw - 1.85, zTop - 1.85, xEnd + 1.6, zTop - 1.85);
-  placeBarriers(xEnd + 1.85, zTop, xEnd + 1.85, zInner);
-
-  // Place cones along all segments
-  const addConeRow = (x1, z1, x2, z2, step = 1.85) => {
+  const addConeRow = (x1, z1, x2, z2, s = step) => {
     const dist = Math.hypot(x2 - x1, z2 - z1);
-    const n = Math.max(2, Math.round(dist / step));
+    const n = Math.max(2, Math.round(dist / s));
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const cx = x1 + (x2 - x1) * t;
@@ -787,14 +872,147 @@ function buildTrack() {
     }
   };
 
-  const step = diffNow().coneStep;
-  addConeRow(-hw, zStart, -hw, zTop, step);
-  addConeRow(-hw, zTop, xEnd, zTop, step);
-  addConeRow(xEnd, zTop, xEnd, zInner, Math.min(step, 1.25));
-  addConeRow(hw, zStart, hw, zInner, step);
-  addConeRow(hw, zInner, xEnd, zInner, step);
+  if (activeTest === 'parallel') {
+    const { laneL, laneR, bayW, bayL, zStart, zTop } = box;
+    addZone(trackGroup, box.pullX1, box.pullZ1, box.pullX2, box.pullZ2, 0x3b82f6);
+    addZone(trackGroup, box.bayX1, box.bayZ1, box.bayX2, box.bayZ2, 0x22c55e);
+
+    addLine(trackGroup, laneL, zStart, laneL, zTop);
+    addLine(trackGroup, laneL, zTop, laneR, zTop);
+    addLine(trackGroup, laneR, zTop, laneR, -bayL / 2);
+    addLine(trackGroup, laneR, -bayL / 2, laneR + bayW, -bayL / 2);
+    addLine(trackGroup, laneR + bayW, -bayL / 2, laneR + bayW, bayL / 2);
+    addLine(trackGroup, laneR + bayW, bayL / 2, laneR, bayL / 2);
+    addLine(trackGroup, laneR, bayL / 2, laneR, zStart);
+    addLine(trackGroup, laneL, zStart, laneR, zStart, 0xeeeeea, 0.14);
+
+    layLabel('START', (laneL + laneR) / 2, zStart + 1.1, 0, '#eeeeea');
+    layLabel('PULL UP', (laneL + laneR) / 2, (box.pullZ1 + box.pullZ2) / 2, 0, '#93c5fd');
+    layLabel('PARK', laneR + bayW / 2, 0, 0, '#86efac');
+
+    addConeRow(laneL, zStart, laneL, zTop, step);
+    addConeRow(laneL, zTop, laneR, zTop, Math.min(step, 1.25));
+    addConeRow(laneR, zTop, laneR, -bayL / 2, step);
+    addConeRow(laneR, -bayL / 2, laneR + bayW, -bayL / 2, Math.min(step, 1.1));
+    addConeRow(laneR + bayW, -bayL / 2, laneR + bayW, bayL / 2, Math.min(step, 1.25));
+    addConeRow(laneR + bayW, bayL / 2, laneR, bayL / 2, Math.min(step, 1.1));
+    addConeRow(laneR, bayL / 2, laneR, zStart, step);
+    placeBarriers(laneR + bayW + 1.6, -bayL / 2 - 2, laneR + bayW + 1.6, bayL / 2 + 2);
+  } else if (activeTest === 'bay') {
+    const { laneL, laneR, bayW, bayL, zStart, zTop } = box;
+    addZone(trackGroup, box.pullX1, box.pullZ1, box.pullX2, box.pullZ2, 0x3b82f6);
+    addZone(trackGroup, box.bayX1, box.bayZ1, box.bayX2, box.bayZ2, 0x22c55e);
+
+    addLine(trackGroup, laneL, zStart, laneL, zTop);
+    addLine(trackGroup, laneL, zTop, laneR, zTop);
+    addLine(trackGroup, laneR, zTop, laneR, -bayW / 2);
+    addLine(trackGroup, laneR, -bayW / 2, laneR + bayL, -bayW / 2);
+    addLine(trackGroup, laneR + bayL, -bayW / 2, laneR + bayL, bayW / 2);
+    addLine(trackGroup, laneR + bayL, bayW / 2, laneR, bayW / 2);
+    addLine(trackGroup, laneR, bayW / 2, laneR, zStart);
+    addLine(trackGroup, laneL, zStart, laneR, zStart, 0xeeeeea, 0.14);
+
+    layLabel('START', (laneL + laneR) / 2, zStart + 1.1, 0, '#eeeeea');
+    layLabel('SETUP', (laneL + laneR) / 2, (box.pullZ1 + box.pullZ2) / 2, 0, '#93c5fd');
+    layLabel('BAY', laneR + bayL / 2, 0, -Math.PI / 2, '#86efac');
+
+    addConeRow(laneL, zStart, laneL, zTop, step);
+    addConeRow(laneL, zTop, laneR, zTop, step);
+    addConeRow(laneR, zTop, laneR, -bayW / 2, step);
+    addConeRow(laneR, -bayW / 2, laneR + bayL, -bayW / 2, Math.min(step, 1.2));
+    addConeRow(laneR + bayL, -bayW / 2, laneR + bayL, bayW / 2, Math.min(step, 1.1));
+    addConeRow(laneR + bayL, bayW / 2, laneR, bayW / 2, Math.min(step, 1.2));
+    addConeRow(laneR, bayW / 2, laneR, zStart, step);
+    placeBarriers(laneR + bayL + 1.7, -bayW / 2 - 1.5, laneR + bayL + 1.7, bayW / 2 + 1.5);
+  } else if (activeTest === 'slalom') {
+    const { sw, zStart, zTop } = box;
+    addZone(trackGroup, box.startX1, box.startZ1, box.startX2, box.startZ2, 0x22c55e);
+    addZone(trackGroup, box.endX1, box.endZ1, box.endX2, box.endZ2, 0x3b82f6);
+    addLine(trackGroup, -sw, zStart, sw, zStart, 0xeeeeea, 0.14);
+    addLine(trackGroup, -sw, zTop, sw, zTop);
+    layLabel('START', 0, zStart + 1.1, 0, '#eeeeea');
+    layLabel('FINISH', 0, (box.endZ1 + box.endZ2) / 2, 0, '#93c5fd');
+
+    const segs = 36;
+    let prevL = null, prevR = null;
+    for (let i = 0; i <= segs; i++) {
+      const z = zStart + (zTop - zStart) * (i / segs);
+      const cx = slalomCenterX(z);
+      const lx = cx - sw, rx = cx + sw;
+      if (prevL) {
+        addLine(trackGroup, prevL[0], prevL[1], lx, z);
+        addLine(trackGroup, prevR[0], prevR[1], rx, z);
+      }
+      prevL = [lx, z];
+      prevR = [rx, z];
+    }
+    const coneStepZ = Math.min(step, 1.55);
+    const nCones = Math.round((zStart - zTop) / coneStepZ);
+    for (let i = 0; i <= nCones; i++) {
+      const z = zStart + (zTop - zStart) * (i / nCones);
+      const cx = slalomCenterX(z);
+      for (const x of [cx - sw, cx + sw]) {
+        const mesh = makeConeMesh();
+        mesh.position.set(x, 0, z);
+        trackGroup.add(mesh);
+        cones.push({ x, z, ox: x, oz: z, r: coneRadius, mesh, hit: false, vx: 0, vz: 0, tilt: 0, rotAxis: new THREE.Vector3(1, 0, 0) });
+      }
+    }
+    addConeRow(-sw, zTop, sw, zTop, Math.min(step, 1.25));
+  } else if (activeTest === 'threepoint') {
+    const { rhw, zStart, zTop } = box;
+    addZone(trackGroup, box.turnX1, box.turnZ1, box.turnX2, box.turnZ2, 0x3b82f6);
+    addZone(trackGroup, box.endX1, box.endZ1, box.endX2, box.endZ2, 0x22c55e);
+
+    addLine(trackGroup, -rhw, zStart, -rhw, zTop);
+    addLine(trackGroup, rhw, zStart, rhw, zTop);
+    addLine(trackGroup, -rhw, zTop, rhw, zTop);
+    addLine(trackGroup, -rhw, zStart, rhw, zStart, 0xeeeeea, 0.14);
+
+    layLabel('TURN 180°', 0, (box.turnZ1 + box.turnZ2) / 2, 0, '#93c5fd');
+    layLabel('EXIT', 0, (box.endZ1 + box.endZ2) / 2, Math.PI, '#86efac');
+
+    addConeRow(-rhw, zStart, -rhw, zTop, step);
+    addConeRow(rhw, zStart, rhw, zTop, step);
+    addConeRow(-rhw, zTop, rhw, zTop, step);
+    placeBarriers(-rhw - 1.8, zStart, -rhw - 1.8, zTop);
+    placeBarriers(rhw + 1.8, zStart, rhw + 1.8, zTop);
+  } else {
+    // L-Shape
+    const hw = trackW / 2;
+    const zStart = 11.0;
+    const zTop = -11.0;
+    const zInner = zTop + trackW;
+    const xEnd = 14.5;
+
+    addZone(trackGroup, box.startX1, box.startZ1, box.startX2, box.startZ2, 0x22c55e);
+    addZone(trackGroup, box.endX1, box.endZ1, box.endX2, box.endZ2, 0x3b82f6);
+
+    addLine(trackGroup, -hw, zStart, -hw, zTop);
+    addLine(trackGroup, -hw, zTop, xEnd, zTop);
+    addLine(trackGroup, xEnd, zTop, xEnd, zInner);
+    addLine(trackGroup, hw, zStart, hw, zInner);
+    addLine(trackGroup, hw, zInner, xEnd, zInner);
+    addLine(trackGroup, -hw, zStart, hw, zStart, 0xeeeeea, 0.14);
+    layLabel('START', 0, zStart + 1.2, 0, '#eeeeea');
+    layLabel('STOP', xEnd - 0.9, (zTop + zInner) / 2, -Math.PI / 2, '#eeeeea');
+
+    placeBarriers(-hw - 1.85, zStart, -hw - 1.85, zTop - 1.2);
+    placeBarriers(-hw - 1.85, zTop - 1.85, xEnd + 1.6, zTop - 1.85);
+    placeBarriers(xEnd + 1.85, zTop, xEnd + 1.85, zInner);
+
+    addConeRow(-hw, zStart, -hw, zTop, step);
+    addConeRow(-hw, zTop, xEnd, zTop, step);
+    addConeRow(xEnd, zTop, xEnd, zInner, Math.min(step, 1.25));
+    addConeRow(hw, zStart, hw, zInner, step);
+    addConeRow(hw, zInner, xEnd, zInner, step);
+  }
 
   scene.add(trackGroup);
+  if (examiner) {
+    const [ex, ez] = TESTS[activeTest].examinerPos;
+    examiner.position.set(ex, 0, ez);
+  }
 }
 
 // ---- Player Car ----
@@ -1443,8 +1661,17 @@ function spawnWaitingCars() {
 }
 
 function resetCarPose() {
-  car.x = 0;
-  car.z = 7.4;
+  const box = zones();
+  if (activeTest === 'bay') {
+    car.x = (box.laneL + box.laneR) / 2;
+    car.z = 7.4;
+  } else if (activeTest === 'slalom') {
+    car.x = 0;
+    car.z = 10.8;
+  } else {
+    car.x = 0;
+    car.z = 7.4;
+  }
   car.yaw = 0;
   car.speed = 0;
   car.steer = 0;
@@ -1475,7 +1702,12 @@ function updateHud() {
   hudCones.textContent = String(conesHit);
   pillCones.classList.toggle('warn', conesHit > 0);
   pillCones.classList.toggle('ok', conesHit === 0);
-  hudStage.textContent = `${stage} / 2`;
+  const totalStages = TESTS[activeTest].stages;
+  hudStage.textContent = `${stage} / ${totalStages}`;
+  if (hudTestName) {
+    const prefix = selectedMode === 'exam' ? `EXAM ${examIdx + 1}/${TEST_ORDER.length} · ` : 'DLIMS · ';
+    hudTestName.textContent = prefix + TESTS[activeTest].name;
+  }
   how1.classList.toggle('on', stage === 1);
   how1.classList.toggle('done', stage > 1);
   how2.classList.toggle('on', stage === 2);
@@ -1551,6 +1783,18 @@ function applyCamMode() {
   camera.updateProjectionMatrix();
 }
 
+function startPromptForTest() {
+  const d0 = diffNow();
+  const t0 = d0.time >= 120 ? '2 minutes' : `${d0.time} seconds`;
+  if (activeTest === 'parallel') return `Parallel Parking: Drive forward into the blue PULL UP zone past the bay, then reverse into the green bay. (${t0})`;
+  if (activeTest === 'bay') return `Reverse Bay Park: Drive past the bay into the blue SETUP zone, then reverse 90° into the green bay. (${t0})`;
+  if (activeTest === 'slalom') return `S-Curve Slalom: Weave smoothly through the S-bend and stop with the whole car inside the blue FINISH box. (${t0})`;
+  if (activeTest === 'threepoint') return `3-Point Turn: Drive into the blue TURN zone, turn 180° using D & R, then drive out into the green EXIT box. (${t0})`;
+  return selectedDiff === 'real'
+    ? `Real exam. Keep moving, whole car inside the box, do not touch anything. You have ${t0}.`
+    : `Drive forward and stop with the whole car inside the box at the end. Do not touch a cone or the yellow line. You have ${t0}.`;
+}
+
 function resetTest() {
   buildTrack();
   resetCarPose();
@@ -1572,11 +1816,7 @@ function resetTest() {
   briefSkip.classList.add('hidden');
   howto.classList.add('hidden');
   phaseBanner.className = '';
-  const d0 = diffNow();
-  const t0 = d0.time >= 120 ? '2 minutes' : `${d0.time} seconds`;
-  examinerSays(selectedDiff === 'real'
-    ? `Real exam. Keep moving, whole car inside the box, do not touch anything. You have ${t0}.`
-    : `Drive forward and stop with the whole car inside the box at the end. Do not touch a cone or the yellow line. You have ${t0}.`);
+  examinerSays(startPromptForTest());
   applyCamMode();
   updateHud();
 }
@@ -1587,8 +1827,19 @@ function reachEndBox() {
   moved = false;
   playStageDone();
   phaseBanner.className = 'reverse';
-  examinerSays('Good. Press E for Reverse and bring the whole car back into the start box.');
-  showToast('Now REVERSE (E). Watch the cones in the mirrors.', true);
+  if (activeTest === 'parallel') {
+    examinerSays('Good. Press E for Reverse and parallel park cleanly inside the green bay on your right. D/R adjustments allowed.');
+    showToast('Now REVERSE (E) into the parallel bay!', true);
+  } else if (activeTest === 'bay') {
+    examinerSays('Good. Press E for Reverse and back 90° into the green parking bay on your right. D/R adjustments allowed.');
+    showToast('Now REVERSE (E) 90° into the bay!', true);
+  } else if (activeTest === 'threepoint') {
+    examinerSays('Good! Now turn 180° using D & R and drive back to stop inside the green EXIT box facing the opposite way.');
+    showToast('Turn 180° and stop inside the green EXIT box!', true);
+  } else {
+    examinerSays('Good. Press E for Reverse and bring the whole car back into the start box.');
+    showToast('Now REVERSE (E). Watch the cones in the mirrors.', true);
+  }
   updateHud();
 }
 
@@ -1598,30 +1849,209 @@ function finishTest(passed, reason) {
   running = false;
   car.speed = 0;
   howto.classList.add('hidden');
+  if (passed) {
+    savePassedTest(activeTest);
+    if (selectedMode === 'exam') {
+      examTotalTime += elapsed;
+      examTotalCones += conesHit;
+    }
+  }
   fillResult(passed, reason);
   if (passed) {
     playPass();
     phaseBanner.className = '';
-    examinerSays('Passed. Well driven. Collect your licence at the counter.');
+    const isFinalExamDone = selectedMode === 'exam' && examIdx >= TEST_ORDER.length - 1;
+    examinerSays(isFinalExamDone
+      ? 'Congratulations! You passed all 5 tests! Your Official Pakistan Driving License is ready.'
+      : 'Passed! Well driven.');
   } else {
     playFail();
     phaseBanner.className = 'danger';
     examinerSays(reason);
   }
-  resultTimer = 1.8;
+  resultTimer = 1.6;
 }
 
-function fillResult(passed, reason) {
-  document.getElementById('res-title').textContent = passed ? 'Driving License Approved!' : 'Test Failed — Try Again';
-  document.getElementById('res-sub').textContent = reason;
-  document.getElementById('res-pill').textContent = passed ? 'PASSED' : 'FAILED';
-  document.getElementById('res-stamp').textContent = passed ? 'APPROVED' : 'DISQUALIFIED';
-  document.getElementById('license-card').classList.toggle('fail', !passed);
-  const m = Math.floor(elapsed / 60);
-  const s = (elapsed % 60).toFixed(1).padStart(4, '0');
-  document.getElementById('res-time').textContent = `${m}:${s}`;
-  document.getElementById('res-cones').textContent = String(conesHit);
+function formatDatePK(d) {
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+}
+
+function fillResult(passed, reason, viewOnlyLicense = false) {
+  const inExam = selectedMode === 'exam' && !viewOnlyLicense;
+  const hasNext = passed && inExam && examIdx < TEST_ORDER.length - 1;
+  const allCleared = passedTests.size >= TEST_ORDER.length;
+  const showLicense = viewOnlyLicense || (passed && (!hasNext || allCleared));
+
+  const titleEl = document.getElementById('res-title');
+  const subEl = document.getElementById('res-sub');
+  const pillEl = document.getElementById('res-pill');
+  const stampEl = document.getElementById('res-stamp');
+  const cardEl = document.getElementById('license-card');
+  const btnNext = document.getElementById('btn-next-test');
+  const btnDl = document.getElementById('btn-download-lic');
+  const btnRetry = document.getElementById('btn-retry');
+
+  if (viewOnlyLicense) {
+    titleEl.textContent = 'Official Pakistan Driving License';
+    subEl.textContent = allCleared
+      ? 'All 5 DLIMS practical driving tests passed. Valid across Pakistan.'
+      : `Provisional License · ${passedTests.size} of ${TEST_ORDER.length} practical tests cleared.`;
+    pillEl.textContent = allCleared ? 'FULL LICENSE' : `${passedTests.size}/${TEST_ORDER.length} PASSED`;
+    stampEl.textContent = allCleared ? 'LICENSED' : 'APPROVED';
+  } else if (passed && hasNext) {
+    const nextName = TESTS[TEST_ORDER[examIdx + 1]].name;
+    titleEl.textContent = `${TESTS[activeTest].name} Passed!`;
+    subEl.textContent = `${reason} Next up: ${nextName} (${examIdx + 2}/${TEST_ORDER.length}).`;
+    pillEl.textContent = `TEST ${examIdx + 1}/${TEST_ORDER.length}`;
+    stampEl.textContent = 'PASSED';
+  } else if (passed) {
+    titleEl.textContent = allCleared || inExam ? 'Driving License Issued!' : `${TESTS[activeTest].name} Passed!`;
+    subEl.textContent = inExam
+      ? 'You cleared all 5 practical driving tests! Your official DLIMS Smart Driving License has been issued.'
+      : reason;
+    pillEl.textContent = allCleared || inExam ? 'LICENSE ISSUED' : 'PASSED';
+    stampEl.textContent = 'APPROVED';
+  } else {
+    titleEl.textContent = 'Test Failed — Try Again';
+    subEl.textContent = reason;
+    pillEl.textContent = 'FAILED';
+    stampEl.textContent = 'DISQUALIFIED';
+  }
+
+  cardEl.classList.toggle('fail', !passed && !viewOnlyLicense);
+
+  const now = new Date();
+  const exp = new Date(now);
+  exp.setFullYear(exp.getFullYear() + 5);
+  document.getElementById('lic-name').textContent = getDriverName().toUpperCase();
+  document.getElementById('lic-no').textContent = getLicenseNo();
+  document.getElementById('lic-cat').textContent = selectedCar === 'tractor' ? 'TRACTOR / AGRO' : 'MOTORCAR / LTV';
+  document.getElementById('lic-dates').textContent = `${formatDatePK(now)} — ${formatDatePK(exp)}`;
+
+  const displayTime = (inExam && !hasNext && passed) ? examTotalTime : elapsed;
+  const m = Math.floor(displayTime / 60);
+  const s = (displayTime % 60).toFixed(1).padStart(4, '0');
+  document.getElementById('res-time').textContent = viewOnlyLicense ? `${passedTests.size}/5` : `${m}:${s}`;
+  document.getElementById('res-cones').textContent = viewOnlyLicense ? '0' : String((inExam && !hasNext && passed) ? examTotalCones : conesHit);
   document.getElementById('res-car').textContent = CAR_META[selectedCar].name;
+
+  const testsEl = document.getElementById('lic-tests');
+  testsEl.innerHTML = TEST_ORDER.map(id =>
+    `<span class="lic-badge ${passedTests.has(id) ? 'done' : ''}">${passedTests.has(id) ? '✓ ' : ''}${TESTS[id].short}</span>`
+  ).join('');
+
+  btnNext.classList.toggle('hidden', !hasNext);
+  if (hasNext) btnNext.textContent = `Next: ${TESTS[TEST_ORDER[examIdx + 1]].short} →`;
+  btnDl.classList.toggle('hidden', !showLicense);
+  btnRetry.classList.toggle('hidden', viewOnlyLicense || hasNext);
+}
+
+function downloadLicense() {
+  const c = document.createElement('canvas');
+  c.width = 1000; c.height = 620;
+  const g = c.getContext('2d');
+
+  // Card background
+  const grad = g.createLinearGradient(0, 0, 1000, 620);
+  grad.addColorStop(0, '#094222');
+  grad.addColorStop(0.6, '#052714');
+  grad.addColorStop(1, '#0b3b20');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 1000, 620);
+
+  // Gold border
+  g.strokeStyle = '#ffd766';
+  g.lineWidth = 8;
+  g.strokeRect(20, 20, 960, 580);
+  g.strokeStyle = 'rgba(255,215,102,0.3)';
+  g.lineWidth = 2;
+  g.strokeRect(34, 34, 932, 552);
+
+  // Header
+  g.fillStyle = '#ffd766';
+  g.font = '900 28px sans-serif';
+  g.fillText('ISLAMIC REPUBLIC OF PAKISTAN', 60, 88);
+  g.fillStyle = '#d1fae5';
+  g.font = '700 20px sans-serif';
+  g.fillText('DLIMS · TRAFFIC POLICE DRIVING LICENSE', 60, 120);
+
+  // Approved stamp
+  g.fillStyle = '#22c55e';
+  g.fillRect(740, 62, 195, 48);
+  g.fillStyle = '#052e16';
+  g.font = '900 22px sans-serif';
+  g.textAlign = 'center';
+  g.fillText(passedTests.size >= TEST_ORDER.length ? 'FULL LICENSE' : 'APPROVED', 837, 94);
+  g.textAlign = 'left';
+
+  // Divider
+  g.fillStyle = 'rgba(255,215,102,0.4)';
+  g.fillRect(60, 146, 880, 2);
+
+  // Emblem box
+  g.fillStyle = '#01411c';
+  g.fillRect(60, 178, 170, 200);
+  g.strokeStyle = '#ffd766';
+  g.lineWidth = 3;
+  g.strokeRect(60, 178, 170, 200);
+  g.fillStyle = '#ffd766';
+  g.font = '900 76px sans-serif';
+  g.textAlign = 'center';
+  g.fillText('☪', 145, 285);
+  g.fillStyle = '#d1fae5';
+  g.font = '800 15px sans-serif';
+  g.fillText('TRAFFIC POLICE', 145, 345);
+  g.textAlign = 'left';
+
+  // Fields
+  const now = new Date();
+  const exp = new Date(now); exp.setFullYear(exp.getFullYear() + 5);
+  const fields = [
+    ['LICENSE HOLDER', getDriverName().toUpperCase(), 265, 210],
+    ['LICENSE NUMBER', getLicenseNo(), 640, 210],
+    ['VEHICLE CATEGORY', selectedCar === 'tractor' ? 'TRACTOR / AGRO' : 'MOTORCAR / JEEP (LTV)', 265, 295],
+    ['TEST VEHICLE', CAR_META[selectedCar].name.toUpperCase(), 640, 295],
+    ['ISSUE DATE', formatDatePK(now), 265, 375],
+    ['EXPIRY DATE', formatDatePK(exp), 640, 375],
+  ];
+  for (const [lbl, val, x, y] of fields) {
+    g.fillStyle = '#8fb89e';
+    g.font = '700 14px sans-serif';
+    g.fillText(lbl, x, y - 22);
+    g.fillStyle = '#ffffff';
+    g.font = '900 24px sans-serif';
+    g.fillText(val, x, y + 6);
+  }
+
+  // Passed tests strip
+  g.fillStyle = 'rgba(0,0,0,0.32)';
+  g.fillRect(60, 425, 880, 95);
+  g.fillStyle = '#ffd766';
+  g.font = '800 14px sans-serif';
+  g.fillText('PRACTICAL DRIVING TESTS CLEARED:', 80, 456);
+  let bx = 80;
+  for (const id of TEST_ORDER) {
+    const ok = passedTests.has(id);
+    g.fillStyle = ok ? 'rgba(34,197,94,0.28)' : 'rgba(255,255,255,0.08)';
+    g.fillRect(bx, 470, 162, 34);
+    g.strokeStyle = ok ? '#86efac' : 'rgba(255,255,255,0.18)';
+    g.lineWidth = 1.5;
+    g.strokeRect(bx, 470, 162, 34);
+    g.fillStyle = ok ? '#86efac' : '#94a3b8';
+    g.font = '800 14px sans-serif';
+    g.fillText((ok ? '✓ ' : '• ') + TESTS[id].short, bx + 12, 492);
+    bx += 172;
+  }
+
+  // Footer
+  g.fillStyle = '#9ec9ae';
+  g.font = '600 14px sans-serif';
+  g.fillText('ISSUED BY KHIDMAT CENTER · PAKISTAN DRIVING SIMULATOR', 60, 562);
+
+  const a = document.createElement('a');
+  a.download = 'pakistan-driving-license.png';
+  a.href = c.toDataURL('image/png');
+  a.click();
 }
 
 // ---- Physics & Collision ----
@@ -1811,21 +2241,24 @@ function stepPhysics(dt) {
     return;
   }
   const backLimit = rules.speed ? 0.18 : 0.3;
-  if (stage === 1 && car.speed < -backLimit) {
-    finishTest(false, 'Failed. No reversing to correct during the forward drive.');
-    return;
-  }
-  if (stage === 2 && car.speed > backLimit) {
-    finishTest(false, 'Failed. No driving forward to correct during the reverse.');
-    return;
+  if (!TESTS[activeTest].allowAdjust) {
+    if (stage === 1 && car.speed < -backLimit) {
+      finishTest(false, 'Failed. No reversing to correct during the forward drive.');
+      return;
+    }
+    if (stage === 2 && car.speed > backLimit) {
+      finishTest(false, 'Failed. No driving forward to correct during the reverse.');
+      return;
+    }
   }
   if (Math.abs(car.speed) > 0.3) {
     moved = true;
     stillTime = 0;
   } else if (moved) {
     stillTime += dt;
-    if (stillTime > rules.hesitate) {
-      finishTest(false, rules.hesitate <= 4
+    const maxStill = TESTS[activeTest].allowAdjust ? Math.max(rules.hesitate, 14) : rules.hesitate;
+    if (stillTime > maxStill) {
+      finishTest(false, maxStill <= 4
         ? 'Failed. You stopped on the track. In the real exam you must keep moving.'
         : 'Failed. You stopped too long on the track.');
       return;
@@ -1837,11 +2270,47 @@ function stepPhysics(dt) {
   const box = zones();
   const stopped = Math.abs(car.speed) < 0.25;
 
-  if (stage === 1) {
-    if (stopped && nudgeIfPartial(box.endX1, box.endZ1, box.endX2, box.endZ2, 'END')) reachEndBox();
-  } else if (stage === 2) {
-    if (stopped && nudgeIfPartial(box.startX1, box.startZ1, box.startX2, box.startZ2, 'START')) {
-      finishTest(true, `Passed. Forward stop and reverse stop completed in ${hudTime.textContent}. No cones touched.`);
+  if (activeTest === 'parallel') {
+    if (stage === 1) {
+      if (stopped && nudgeIfPartial(box.pullX1, box.pullZ1, box.pullX2, box.pullZ2, 'PULL UP')) reachEndBox();
+    } else if (stage === 2) {
+      if (stopped && nudgeIfPartial(box.bayX1, box.bayZ1, box.bayX2, box.bayZ2, 'PARKING BAY')) {
+        finishTest(true, `Parallel Parking passed in ${hudTime.textContent}. Cleanly parked inside the bay!`);
+      }
+    }
+  } else if (activeTest === 'bay') {
+    if (stage === 1) {
+      if (stopped && nudgeIfPartial(box.pullX1, box.pullZ1, box.pullX2, box.pullZ2, 'SETUP')) reachEndBox();
+    } else if (stage === 2) {
+      if (stopped && nudgeIfPartial(box.bayX1, box.bayZ1, box.bayX2, box.bayZ2, 'PARKING BAY')) {
+        finishTest(true, `Reverse Bay Parking passed in ${hudTime.textContent}. Perfectly lined up!`);
+      }
+    }
+  } else if (activeTest === 'slalom') {
+    if (stopped && nudgeIfPartial(box.endX1, box.endZ1, box.endX2, box.endZ2, 'FINISH')) {
+      finishTest(true, `S-Curve Slalom passed in ${hudTime.textContent}. Zero cones touched!`);
+    }
+  } else if (activeTest === 'threepoint') {
+    if (stage === 1) {
+      if (carInside(box.turnX1, box.turnZ1, box.turnX2, box.turnZ2)) reachEndBox();
+    } else if (stage === 2) {
+      const facingBack = Math.cos(car.yaw) < -0.72;
+      if (stopped && nudgeIfPartial(box.endX1, box.endZ1, box.endX2, box.endZ2, 'EXIT')) {
+        if (facingBack) {
+          finishTest(true, `3-Point Turn passed in ${hudTime.textContent}. Clean 180° turnaround!`);
+        } else if (elapsed > nudgeCooldown) {
+          nudgeCooldown = elapsed + 2.5;
+          showToast('You must be facing the OPPOSITE direction (180° turn) to finish!');
+        }
+      }
+    }
+  } else {
+    if (stage === 1) {
+      if (stopped && nudgeIfPartial(box.endX1, box.endZ1, box.endX2, box.endZ2, 'END')) reachEndBox();
+    } else if (stage === 2) {
+      if (stopped && nudgeIfPartial(box.startX1, box.startZ1, box.startX2, box.startZ2, 'START')) {
+        finishTest(true, `L-Shape Test passed in ${hudTime.textContent}. No cones touched.`);
+      }
     }
   }
 }
@@ -1858,21 +2327,39 @@ function nudgeIfPartial(x1, z1, x2, z2, label) {
   return false;
 }
 
-// Every wheel must stay inside the yellow L lines
+// Every wheel must stay inside the yellow boundary lines
 function carInLane() {
-  const hw = trackW / 2;
-  const zStart = 11.0, zTop = -11.0, zInner = zTop + trackW, xEnd = 14.5;
   const rightX = Math.cos(car.yaw), rightZ = -Math.sin(car.yaw);
   const backX = Math.sin(car.yaw), backZ = Math.cos(car.yaw);
   const tight = selectedDiff === 'real';
   const ww = car.w * (tight ? 0.47 : 0.43), wl = car.l * (tight ? 0.44 : 0.36);
+  const box = zones();
+
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const x = car.x + rightX * sx * ww + backX * sz * wl;
       const z = car.z + rightZ * sx * ww + backZ * sz * wl;
-      const inLeg = x >= -hw && x <= hw && z >= zTop && z <= zStart;
-      const inArm = x >= -hw && x <= xEnd && z >= zTop && z <= zInner;
-      if (!inLeg && !inArm) return false;
+      if (activeTest === 'parallel') {
+        const inLane = x >= box.laneL && x <= box.laneR && z >= box.zTop && z <= box.zStart;
+        const inBay = x >= box.laneR && x <= box.laneR + box.bayW && z >= -box.bayL / 2 && z <= box.bayL / 2;
+        if (!inLane && !inBay) return false;
+      } else if (activeTest === 'bay') {
+        const inLane = x >= box.laneL && x <= box.laneR && z >= box.zTop && z <= box.zStart;
+        const inBay = x >= box.laneR && x <= box.laneR + box.bayL && z >= -box.bayW / 2 && z <= box.bayW / 2;
+        if (!inLane && !inBay) return false;
+      } else if (activeTest === 'slalom') {
+        if (z < box.zTop || z > box.zStart) return false;
+        const cx = slalomCenterX(z);
+        if (x < cx - box.sw || x > cx + box.sw) return false;
+      } else if (activeTest === 'threepoint') {
+        if (x < -box.rhw || x > box.rhw || z < box.zTop || z > box.zStart) return false;
+      } else {
+        const hw = trackW / 2;
+        const zStart = 11.0, zTop = -11.0, zInner = zTop + trackW, xEnd = 14.5;
+        const inLeg = x >= -hw && x <= hw && z >= zTop && z <= zStart;
+        const inArm = x >= -hw && x <= xEnd && z >= zTop && z <= zInner;
+        if (!inLeg && !inArm) return false;
+      }
     }
   }
   return true;
@@ -2038,23 +2525,51 @@ function glassEdgeDistance(mesh) {
 function drawMinimap() {
   const w = minimap.width, h = minimap.height;
   mctx.clearRect(0, 0, w, h);
-  const toX = (x) => (x + 12) * 4.7;
+  const ox = activeTest === 'lshape' ? 12 : 16;
+  const toX = (x) => (x + ox) * 4.7;
   const toY = (z) => (z + 15) * 5.2;
+  const rect = (x1, z1, x2, z2) => mctx.fillRect(toX(x1), toY(z1), (x2 - x1) * 4.7, (z2 - z1) * 5.2);
 
-  const hw = trackW / 2;
-  const zTop = -11.0, zInner = zTop + trackW, xEnd = 14.5;
   const box = zones();
-
-  // Track fill
   mctx.fillStyle = '#25382d';
-  mctx.fillRect(toX(-hw), toY(zTop), (hw * 2) * 4.7, (11 - zTop) * 5.2);
-  mctx.fillRect(toX(-hw), toY(zTop), (xEnd + hw) * 4.7, trackW * 5.2);
-
-  // Zones
-  mctx.fillStyle = 'rgba(34,197,94,0.45)';
-  mctx.fillRect(toX(box.startX1), toY(box.startZ1), (box.startX2 - box.startX1) * 4.7, (box.startZ2 - box.startZ1) * 5.2);
-  mctx.fillStyle = 'rgba(59,130,246,0.45)';
-  mctx.fillRect(toX(box.endX1), toY(box.endZ1), (box.endX2 - box.endX1) * 4.7, (box.endZ2 - box.endZ1) * 5.2);
+  if (activeTest === 'parallel') {
+    rect(box.laneL, box.zTop, box.laneR, box.zStart);
+    rect(box.laneR, -box.bayL / 2, box.laneR + box.bayW, box.bayL / 2);
+    mctx.fillStyle = 'rgba(59,130,246,0.45)'; rect(box.pullX1, box.pullZ1, box.pullX2, box.pullZ2);
+    mctx.fillStyle = 'rgba(34,197,94,0.45)';  rect(box.bayX1, box.bayZ1, box.bayX2, box.bayZ2);
+  } else if (activeTest === 'bay') {
+    rect(box.laneL, box.zTop, box.laneR, box.zStart);
+    rect(box.laneR, -box.bayW / 2, box.laneR + box.bayL, box.bayW / 2);
+    mctx.fillStyle = 'rgba(59,130,246,0.45)'; rect(box.pullX1, box.pullZ1, box.pullX2, box.pullZ2);
+    mctx.fillStyle = 'rgba(34,197,94,0.45)';  rect(box.bayX1, box.bayZ1, box.bayX2, box.bayZ2);
+  } else if (activeTest === 'slalom') {
+    mctx.beginPath();
+    for (let i = 0; i <= 28; i++) {
+      const z = box.zStart + (box.zTop - box.zStart) * (i / 28);
+      const x = slalomCenterX(z) - box.sw;
+      i === 0 ? mctx.moveTo(toX(x), toY(z)) : mctx.lineTo(toX(x), toY(z));
+    }
+    for (let i = 28; i >= 0; i--) {
+      const z = box.zStart + (box.zTop - box.zStart) * (i / 28);
+      const x = slalomCenterX(z) + box.sw;
+      mctx.lineTo(toX(x), toY(z));
+    }
+    mctx.closePath();
+    mctx.fill();
+    mctx.fillStyle = 'rgba(34,197,94,0.45)';  rect(box.startX1, box.startZ1, box.startX2, box.startZ2);
+    mctx.fillStyle = 'rgba(59,130,246,0.45)'; rect(box.endX1, box.endZ1, box.endX2, box.endZ2);
+  } else if (activeTest === 'threepoint') {
+    rect(-box.rhw, box.zTop, box.rhw, box.zStart);
+    mctx.fillStyle = 'rgba(59,130,246,0.45)'; rect(box.turnX1, box.turnZ1, box.turnX2, box.turnZ2);
+    mctx.fillStyle = 'rgba(34,197,94,0.45)';  rect(box.endX1, box.endZ1, box.endX2, box.endZ2);
+  } else {
+    const hw = trackW / 2;
+    const zTop = -11.0, xEnd = 14.5;
+    rect(-hw, zTop, hw, 11);
+    rect(-hw, zTop, xEnd, zTop + trackW);
+    mctx.fillStyle = 'rgba(34,197,94,0.45)';  rect(box.startX1, box.startZ1, box.startX2, box.startZ2);
+    mctx.fillStyle = 'rgba(59,130,246,0.45)'; rect(box.endX1, box.endZ1, box.endX2, box.endZ2);
+  }
 
   // Cones
   for (const c of cones) {
@@ -2077,6 +2592,7 @@ function drawMinimap() {
 
 // ---- UI & Input Events ----
 window.addEventListener('keydown', (e) => {
+  if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   if (testFinished) {
     if (e.code === 'KeyR') resetTest();
     return;
@@ -2114,6 +2630,51 @@ document.getElementById('btn-menu').addEventListener('click', () => {
 });
 document.getElementById('btn-retry').addEventListener('click', resetTest);
 document.getElementById('btn-change').addEventListener('click', () => { resultOverlay.classList.add('hidden'); startOverlay.classList.remove('hidden'); });
+document.getElementById('btn-next-test')?.addEventListener('click', () => {
+  if (selectedMode === 'exam' && examIdx < TEST_ORDER.length - 1) {
+    examIdx++;
+    activeTest = TEST_ORDER[examIdx];
+    resetTest();
+  }
+});
+document.getElementById('btn-download-lic')?.addEventListener('click', downloadLicense);
+
+const driverNameInput = document.getElementById('driver-name-input');
+const btnViewLicense = document.getElementById('btn-view-license');
+if (driverNameInput) {
+  driverNameInput.value = localStorage.getItem(STORAGE_NAME) || '';
+  driverNameInput.addEventListener('input', () => {
+    try { localStorage.setItem(STORAGE_NAME, driverNameInput.value.trim()); } catch {}
+  });
+}
+if (btnViewLicense) {
+  btnViewLicense.addEventListener('click', () => {
+    startOverlay.classList.add('hidden');
+    fillResult(true, '', true);
+    resultOverlay.classList.remove('hidden');
+  });
+}
+
+function syncTestBadges() {
+  document.querySelectorAll('.test-opt').forEach(btn => {
+    const t = btn.dataset.test;
+    if (t === 'exam') btn.classList.toggle('passed', passedTests.size >= TEST_ORDER.length);
+    else btn.classList.toggle('passed', passedTests.has(t));
+  });
+  if (btnViewLicense) btnViewLicense.classList.toggle('hidden', passedTests.size === 0);
+}
+
+document.querySelectorAll('.test-opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.test-opt').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedMode = btn.dataset.test;
+    activeTest = selectedMode === 'exam' ? TEST_ORDER[0] : selectedMode;
+    syncRules();
+    buildTrack();
+    resetCarPose();
+  });
+});
 
 document.querySelectorAll('.car-opt').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -2139,13 +2700,40 @@ function syncRules() {
   const ol = document.getElementById('rules-list');
   if (!ol) return;
   const time = d.time >= 120 ? '2 minutes' : `${d.time} seconds`;
-  const hard = selectedDiff === 'real'
-    ? `A stop longer than <b>${d.hesitate} seconds</b> fails. Cones are packed tight and the stop boxes are small.`
-    : `A stop longer than <b>${d.hesitate} seconds</b> fails.`;
-  ol.innerHTML = `
-    <li>In <b>D</b>, drive the L forward. Stop with the <b>whole car</b> inside the blue <b>END BOX</b>.</li>
-    <li>Press <b>E</b> for <b>R</b>. Reverse the same L. Stop with the <b>whole car</b> inside the green <b>START BOX</b>.</li>
-    <li>One cone, the yellow line, or a correction the wrong way fails. ${hard} Limit is <b>${time}</b>.</li>`;
+  if (selectedMode === 'exam') {
+    ol.innerHTML = `
+      <li>Complete all <b>5 practical tests</b> in order: L-Shape → Parallel Parking → Reverse Bay → S-Curve → 3-Point Turn.</li>
+      <li>Touch zero cones and stay inside the yellow lines. Limit is <b>${time}</b> per test.</li>
+      <li>Pass all 5 tests to earn and download your official <b>Pakistan DLIMS Smart Driving License</b>!</li>`;
+  } else if (activeTest === 'parallel') {
+    ol.innerHTML = `
+      <li>Drive forward in <b>D</b> into the blue <b>PULL UP</b> zone past the roadside bay.</li>
+      <li>Press <b>E</b> for <b>R</b> and parallel park cleanly inside the green <b>PARK</b> bay (D/R adjustments allowed).</li>
+      <li>One cone or crossing the yellow line fails. Limit is <b>${time}</b>.</li>`;
+  } else if (activeTest === 'bay') {
+    ol.innerHTML = `
+      <li>Drive forward past the bay into the blue <b>SETUP</b> zone.</li>
+      <li>Press <b>E</b> for <b>R</b> and reverse 90° into the green <b>BAY</b> (D/R adjustments allowed).</li>
+      <li>One cone or crossing the yellow line fails. Limit is <b>${time}</b>.</li>`;
+  } else if (activeTest === 'slalom') {
+    ol.innerHTML = `
+      <li>Drive forward in <b>D</b> weaving smoothly through the <b>S-Curve</b> cone corridor.</li>
+      <li>Stop with the <b>whole car</b> inside the blue <b>FINISH</b> box. No reversing allowed.</li>
+      <li>One cone or crossing the yellow line fails. Limit is <b>${time}</b>.</li>`;
+  } else if (activeTest === 'threepoint') {
+    ol.innerHTML = `
+      <li>Drive forward into the blue <b>TURN 180°</b> zone.</li>
+      <li>Use <b>D</b> &amp; <b>R</b> to turn around 180° without hitting cones, then stop in the green <b>EXIT</b> box facing the opposite way.</li>
+      <li>One cone or crossing the yellow line fails. Limit is <b>${time}</b>.</li>`;
+  } else {
+    const hard = selectedDiff === 'real'
+      ? `A stop longer than <b>${d.hesitate} seconds</b> fails. Cones are packed tight and the stop boxes are small.`
+      : `A stop longer than <b>${d.hesitate} seconds</b> fails.`;
+    ol.innerHTML = `
+      <li>In <b>D</b>, drive the L forward. Stop with the <b>whole car</b> inside the blue <b>END BOX</b>.</li>
+      <li>Press <b>E</b> for <b>R</b>. Reverse the same L. Stop with the <b>whole car</b> inside the green <b>START BOX</b>.</li>
+      <li>One cone, the yellow line, or a correction the wrong way fails. ${hard} Limit is <b>${time}</b>.</li>`;
+  }
 }
 
 document.querySelectorAll('.diff-opt').forEach(btn => {
@@ -2158,9 +2746,18 @@ document.querySelectorAll('.diff-opt').forEach(btn => {
   });
 });
 syncRules();
+syncTestBadges();
 
 btnStart.addEventListener('click', () => {
   initAudio();
+  if (selectedMode === 'exam') {
+    examIdx = 0;
+    examTotalTime = 0;
+    examTotalCones = 0;
+    activeTest = TEST_ORDER[0];
+  } else {
+    activeTest = selectedMode;
+  }
   resetTest();
 });
 

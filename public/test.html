@@ -21,7 +21,7 @@
         <div class="badge-crest">L</div>
         <div>
           <div class="badge-title">Pakistan Driving Test</div>
-          <div class="badge-sub">DLIMS · Traffic Police L-Shape Track</div>
+          <div class="badge-sub" id="hud-test-name">DLIMS · L-Shape Track</div>
         </div>
       </div>
       <div class="pill"><small>TIME</small><b id="hud-time">0:00.0</b></div>
@@ -115,10 +115,29 @@
     <div class="card">
       <div class="card-head">
         <div>
-          <h1>Pakistan L-Shape Driving Test</h1>
-          <div class="sub">Official 3D Traffic Police Practical Exam · <span class="ur">ایل شیپ ڈرائیونگ ٹیسٹ</span></div>
+          <h1>Pakistan Driving License Test</h1>
+          <div class="sub">Official 3D Traffic Police Practical Exam · <span class="ur">ڈرائیونگ لائسنس ٹیسٹ</span></div>
         </div>
         <div class="pk-pill">DLIMS · PAKISTAN</div>
+      </div>
+
+      <div class="section-label">Driver Name (Printed on License)</div>
+      <div class="name-row">
+        <input id="driver-name-input" type="text" maxlength="28" placeholder="Enter your name (e.g. Ali Khan)" autocomplete="off" />
+        <button id="btn-view-license" class="btn-license-mini hidden" type="button">View License</button>
+      </div>
+
+      <div class="section-label">Select Driving Test</div>
+      <div class="test-grid" id="test-grid">
+        <button class="test-opt full active" data-test="exam" type="button">
+          <b>Full License Exam (All 5 Tests)</b>
+          <small>L-Shape → Parallel Park → Reverse Bay → S-Curve → 3-Point Turn · Earn Official License</small>
+        </button>
+        <button class="test-opt" data-test="lshape" type="button"><b>1. L-Shape Reverse</b><small>Forward &amp; reverse L-bend</small></button>
+        <button class="test-opt" data-test="parallel" type="button"><b>2. Parallel Parking</b><small>Curbside bay between cones</small></button>
+        <button class="test-opt" data-test="bay" type="button"><b>3. Reverse Bay Park</b><small>90° perpendicular reverse</small></button>
+        <button class="test-opt" data-test="slalom" type="button"><b>4. S-Curve Slalom</b><small>Weave through tight S-bend</small></button>
+        <button class="test-opt" data-test="threepoint" type="button"><b>5. 3-Point Turn</b><small>180° turn in narrow road</small></button>
       </div>
 
       <div class="section-label">Choose Your Test Vehicle (Real 3D Models)</div>
@@ -193,19 +212,34 @@
 
       <div class="license-card" id="license-card">
         <div class="license-top">
-          <b>ISLAMIC REPUBLIC OF PAKISTAN · DRIVING LICENSE EXAM</b>
+          <b>ISLAMIC REPUBLIC OF PAKISTAN · DLIMS DRIVING LICENSE</b>
           <span class="license-stamp" id="res-stamp">APPROVED</span>
+        </div>
+        <div class="license-body" id="license-body">
+          <div class="license-emblem">
+            <div class="emblem-crescent">☪</div>
+            <small>TRAFFIC POLICE</small>
+          </div>
+          <div class="license-fields">
+            <div class="lf-row"><span>HOLDER</span><b id="lic-name">DRIVER</b></div>
+            <div class="lf-row"><span>LICENSE NO.</span><b id="lic-no">PK-DL-000000</b></div>
+            <div class="lf-row"><span>CATEGORY</span><b id="lic-cat">MOTORCAR / LTV</b></div>
+            <div class="lf-row"><span>ISSUED / EXPIRES</span><b id="lic-dates">—</b></div>
+          </div>
         </div>
         <div class="stats-grid">
           <div class="stat-item"><small>TOTAL TIME</small><b id="res-time">0:42.3</b></div>
           <div class="stat-item"><small>CONES HIT</small><b id="res-cones">0</b></div>
           <div class="stat-item"><small>VEHICLE</small><b id="res-car">Mehran</b></div>
         </div>
+        <div class="license-tests" id="lic-tests"></div>
       </div>
 
       <div class="actions">
+        <button id="btn-next-test" class="btn-primary hidden" type="button">Next Test →</button>
+        <button id="btn-download-lic" class="btn-gold hidden" type="button">Download License</button>
         <button id="btn-retry" class="btn-primary" type="button">Take Test Again</button>
-        <button id="btn-change" class="btn-ghost" type="button">Change Car</button>
+        <button id="btn-change" class="btn-ghost" type="button">Menu</button>
       </div>
     </div>
   </div>

@@ -18,6 +18,7 @@
 //   --reset         replace the models.json entry entirely instead of keeping your hand-set options
 //   --no-lod        vehicles: skip the far-away copy <key>_lod.glb (≈5k triangles, 1–3 draw calls)
 //   --lod-tex       vehicles: the far copy keeps its textures (use for painted trucks; otherwise it is one flat colour)
+//   --lod-budget N  vehicles: triangle budget of the far copy (default 5k cars / 7k big vehicles)
 //   --all-clips     animals: keep every clip (by default only idle/walk/trot/run/gallop and models.json "clips" stay)
 // models.json options it reads back: "drop": ["part or material name", …] leaves those parts out (badges, plates…)
 import fs from 'node:fs';
@@ -60,6 +61,7 @@ const opt = (name, def) => {
 const outDir = path.resolve(opt('--out', path.join(ROOT, 'public/models')));
 const TEX = +opt('--tex', 1024);
 const BUDGET_OVERRIDE = +opt('--budget', 0);
+const LOD_BUDGET_OVERRIDE = +opt('--lod-budget', 0);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
 const rest = argv.filter((a) => !a.startsWith('--'));
 const rawDir = path.resolve(rest.length && fs.existsSync(rest[0]) && fs.statSync(rest[0]).isDirectory() ? rest.shift() : 'models_raw');
@@ -143,7 +145,7 @@ async function optimize(key, file) {
   let lodInfo = '';
   if ((cat === 'car' || cat === 'big') && !flags.has('--no-lod')) {
     const paintNames = [].concat(readJSON(path.join(outDir, 'models.json'))?.[key]?.paint || entry.paint || []);
-    const lod = await makeLod(doc, paintNames, LOD_BUDGET[cat], flags.has('--lod-tex'));
+    const lod = await makeLod(doc, paintNames, LOD_BUDGET_OVERRIDE || LOD_BUDGET[cat], flags.has('--lod-tex'));
     const lodOut = path.join(outDir, key + '_lod.glb');
     await io.write(lodOut, lod);
     entry.lod = key + '_lod.glb';

@@ -5,7 +5,7 @@
   "bolan": {"file": "bolan.glb", "rotateY": 224.8, "drop": ["Object_140", "Object_141"], "paint": ["S_Boya"], "lod": "bolan_lod.glb"},
   "city": {"file": "city.glb", "paint": ["Body"], "lod": "city_lod.glb", "drop": ["license_", "rearEmblem"]},
   "civic": {"file": "civic.glb", "mirror": true, "rotateY": -180, "paint": ["Carpaint_Flakes_Blue"], "lod": "civic_lod.glb"},
-  "coach": {"file": "coach.glb", "lod": "coach_lod.glb"},
+  "coach": {"file": "coach.glb", "paint": ["bodi"], "lod": "coach_lod.glb"},
   "corolla": {"file": "corolla.glb", "mirror": true, "rotateY": -90, "paint": ["body"], "lod": "corolla_lod.glb", "drop": ["numberplates", "Curve.001"]},
   "cultus": {"file": "cultus.glb", "mirror": true, "paint": ["Body_d2"], "lod": "cultus_lod.glb"},
   "fortuner": {"file": "fortuner.glb", "lod": "fortuner_lod.glb", "dropIn": [[0.38,0.635,0,0.62,0.656,0.03],[0.46,0.655,0,0.54,0.715,0.03],[0.44,0.46,0.95,0.56,0.565,1]]},

@@ -653,7 +653,7 @@ function updateRace(dt, rdt, scale) {
   // [traffic] solo only: a stopped / crashed player becomes a sim obstacle, so the cars behind brake and
   // queue instead of driving through. Never in multiplayer — the traffic sim must stay identical on every
   // client, and the other clients don't know where your car is.
-  const soloBlock = S.race && S.race.participants.length === 1 && p && !S.spec && (p.crashed || p.speed < 6);
+  const soloBlock = S.race && S.race.participants.length === 1 && p && !S.spec; // [traffic] cars behind always see us and pass by instead of hitting us
   traffic.setPlayerBlock(soloBlock ? (p.crashed ? { x: p.crashPos.x, z: p.crashPos.z, hw: p.hw, hl: p.hl } : p) : null);
   traffic.update(nowS - S.epoch - S.trafficLag, camera.position.z, p ? (p.crashed ? p.crashPos.z : p.z) : focusZ);
   updateDogCine(dt, rdt); // [cine] after traffic: the struck dog is ours until it runs off
@@ -691,6 +691,17 @@ function updateRace(dt, rdt, scale) {
   for (const e of remoteEvents) remoteCrashFx(e);
   dmgfx.update(dt, S, traffic, camera, S.night); // [damage]
   dmgfx.hud(!!p && !p.isHorse); // [damage] [horse]
+  if (p && !p.isHorse && (p.dmg || 0) >= 0.995 && S.race && !S.towing) { // [damage] 100% damaged -> tow to workshop
+    S.towing = true;
+    hud.bigText('CAR TOTALLED!', '100% damaged — towing to the workshop…', 'crash', 2.2);
+    setTimeout(() => {
+      S.towing = false;
+      if (!S.race) return;
+      leaveToMenu();
+      garage.onShop(true);
+      UI.toast('Your car is 100% damaged — repair it here in the workshop.');
+    }, 2000);
+  }
   updateCamera(rdt, false);
   updateHud(p, raceT);
   updateRage(rdt); // [rage]
@@ -754,9 +765,9 @@ function collide(p) {
       continue;
     }
     const limit = p.spec.bump * (o.kind === 'cart' ? 0.8 : 1);
-    // [crash] three tiers now: scrape (bump), hard hit (dents + speed loss, no cutscene), and only a
-    // genuinely heavy impact totals the car and plays the slow-motion crash film.
-    if (impact > limit * 1.9) {
+    // [crash] three tiers: scrape (bump), hard hit (dents + speed loss, no cutscene), and only a
+    // genuinely fast, heavy impact totals the car and plays the slow-motion crash film.
+    if (impact > limit * 2.8 && p.speed > 26) {
       crash(p, o, hit, impact, side);
       return;
     }

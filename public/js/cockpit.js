@@ -5,6 +5,8 @@
 // far down the route). The rear-view mirror is a low-res render of the world looking backwards (every other frame).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp } from './config.js';
 import { loadInteriorGlb, splitZones, makeInteriorMaterials, wheelGeometry, toFinal, rawLift, RAW_WHEEL } from './cockpitint.js'; // [cockpit2]
 import { DriverRig } from './cockpitdriver.js'; // [cockpit2]
@@ -29,6 +31,14 @@ export function nextCamMode(m) {
 }
 
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+let _rhdPromise = null;
+function loadRhdInterior() {
+  if (!_rhdPromise) {
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    _rhdPromise = loader.loadAsync('/models/interior/rhd_interior.glb').then((g) => g.scene);
+  }
+  return _rhdPromise;
+}
 const _one = new THREE.Vector3(1, 1, 1), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const gS = () => window.__m2?.S;
 
@@ -359,7 +369,7 @@ export class Cockpit {
     const v = p.view;
     this.bike = p.isBike;
     this.spin?.parent?.remove(this.spin); // [cockpit3]
-    this.spin = this.bars = this.wheelSpin = this.cluster = null;
+    this.spin = this.rhdSpin = this.bars = this.wheelSpin = this.cluster = null;
     if (this.glassSwap) for (const [o, tint] of this.glassSwap) o.material = tint;
     this.glassSwap = null;
     this.own = null; // [cockpit3]
@@ -376,15 +386,131 @@ export class Cockpit {
       this.eye = new THREE.Vector3(0, sport ? 1.2 : 1.32, sport ? 0.05 : 0.0);
       this._buildBike(g, v, sport, p);
       g.position.copy(this.eye);
-    } else if (OWN_COCKPIT[p.spec.model] && v.glb) {
-      this._buildOwn(g, p, OWN_COCKPIT[p.spec.model]); // [cockpit3] the car's real interior
     } else {
-      this._buildCar(g, p, W, L, H, tall);
+      this._buildRhdCabin(g, p, W, L, H, tall); // [cockpit] driving-test RHD 3D interior in solo & multiplayer
     }
     this.cl = new THREE.PointLight(0x9cc4ff, 0, 1.4, 1.5);
     this.cl.position.set(0, -0.1, -0.5);
     g.add(this.cl);
     if (!this.bike) this.cl.position.copy(this.eye).add(_v.set(0, -0.15, -0.45));
+  }
+
+  // [cockpit] Driving-test Right-Hand Drive 3D interior (/models/interior/rhd_interior.glb) for solo & multiplayer
+  _buildRhdCabin(g, p, W, L, H, tall) {
+    const sx = clamp(W / 1.77, 0.86, 1.12);
+    const eyeX = 0.359 * sx, eyeY = 1.12, eyeZ = -0.02;
+    this.eye = new THREE.Vector3(eyeX, eyeY, eyeZ);
+    this.gauges = new Gauges(false, 1024 / 384);
+    this.hoodMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(p.color || '#ffffff'), roughness: 0.32, metalness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 });
+    this._buildHood(g, W, L, { y: 0.82, z: -1.16 }, 0.2, 1); // rear edge at z = -0.96 (in front of firewall, never clips gauges)
+
+    // A-pillars, roof header & headliner
+    const pillarMat = std(0x262930, 0.86, 0.04), headlinerMat = std(0xc8cbd0, 0.92, 0.02);
+    const aBotX = 0.72 * sx, aTopX = 0.62 * sx, aBotY = 0.82, aTopY = 1.44, aBotZ = -0.94, aTopZ = -0.3;
+    for (const s of [-1, 1]) {
+      const p0 = new THREE.Vector3(s * aBotX, aBotY, aBotZ), p1 = new THREE.Vector3(s * aTopX, aTopY, aTopZ);
+      const len = p0.distanceTo(p1);
+      const pil = new THREE.Mesh(new RoundedBoxGeometry(0.065, len, 0.075, 2, 0.015), pillarMat);
+      pil.position.copy(p0).add(p1).multiplyScalar(0.5);
+      pil.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
+      g.add(pil);
+    }
+    const header = new THREE.Mesh(new RoundedBoxGeometry(aTopX * 2.04, 0.055, 0.11, 2, 0.016), headlinerMat);
+    header.position.set(0, aTopY + 0.015, aTopZ + 0.03);
+    g.add(header);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(aTopX * 2.0, 0.025, 1.35), headlinerMat);
+    roof.position.set(0, aTopY + 0.04, aTopZ + 0.68);
+    g.add(roof);
+
+    // Cabin fill lights so the 3D dashboard & wheel stay crisp
+    const fill1 = new THREE.PointLight(0xeef4ff, 1.25, 2.8, 1.3);
+    fill1.position.set(eyeX * 0.4, eyeY + 0.22, eyeZ - 0.28);
+    const fill2 = new THREE.PointLight(0xfff6e8, 0.55, 1.8, 1.4);
+    fill2.position.set(eyeX, eyeY - 0.12, eyeZ - 0.22);
+    g.add(fill1, fill2);
+
+    // Rearview mirror (top-centre of windshield, always visible in first-person)
+    const rvm = new THREE.Group();
+    rvm.position.set(0, 1.34, -0.46);
+    rvm.rotation.x = 0.08;
+    rvm.add(new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.075, 0.028, 2, 0.01), M.plastic));
+    const rvFace = new THREE.Mesh(mirrorGeo(0.235, 0.058, 0.28, 0.72, 0.2, 0.8), new THREE.MeshBasicMaterial({ map: this.rt.texture }));
+    rvFace.position.z = 0.016;
+    rvm.add(rvFace);
+    g.add(rvm);
+    this.mirrors.push(rvm);
+
+    // Side mirrors (positioned inside the first-person FOV)
+    for (const s of [-1, 1]) {
+      const m = new THREE.Group();
+      m.position.set(s * (W * 0.44 + 0.06), 0.98, -0.78);
+      m.rotation.y = s * -0.18;
+      m.add(new THREE.Mesh(new RoundedBoxGeometry(0.21, 0.13, 0.045, 2, 0.014), this.hoodMat));
+      const u0 = s < 0 ? 0.02 : 0.7;
+      const face = new THREE.Mesh(mirrorGeo(0.185, 0.108, u0, u0 + 0.28, 0.2, 0.8), new THREE.MeshBasicMaterial({ map: this.rt.texture }));
+      face.position.z = 0.024;
+      m.add(face);
+      g.add(m);
+      this.mirrors.push(m);
+    }
+
+    const token = this.token;
+    this.pending = loadRhdInterior().then((src) => {
+      if (token !== this.token) return;
+      const root = src.clone(true);
+      root.scale.set(sx, 1, -1); // RHD mirror: forward -> -Z, steering wheel & gauges on RIGHT (+X)
+      let wheelNode = null, rearGlass = null, clusterFace = null;
+      root.traverse((c) => {
+        const n = (c.name || '').toLowerCase();
+        if (n.includes('miror') || n.includes('mirror')) {
+          if (c.isMesh && !rearGlass) rearGlass = c;
+          else c.visible = false;
+          return;
+        }
+        if (n === 'corolla_e180_steering_wheel') wheelNode = c;
+        if (c.isMesh && (c.name || '').replace(/\./g, '').includes('M_dashboard001')) clusterFace = c;
+        if (c.isMesh) {
+          c.castShadow = c.receiveShadow = false;
+          for (const m of Array.isArray(c.material) ? c.material : [c.material]) if (m) { m.side = THREE.DoubleSide; m.needsUpdate = true; }
+        }
+      });
+      if (wheelNode) {
+        const piv = new THREE.Group();
+        while (wheelNode.children.length) piv.add(wheelNode.children[0]);
+        wheelNode.add(piv);
+        this.rhdSpin = piv;
+      }
+      g.add(root);
+
+      // Live gauges snapped onto the dashboard binnacle
+      const ASPECT = 1024 / 384;
+      let gw = 0.235, gh = 0.088, gtilt = -0.12;
+      const gpos = new THREE.Vector3(eyeX, 0.965, -0.63);
+      if (clusterFace) {
+        g.updateMatrixWorld(true);
+        const rel = new THREE.Matrix4().copy(g.matrixWorld).invert().multiply(clusterFace.matrixWorld);
+        clusterFace.geometry.computeBoundingBox();
+        const box = clusterFace.geometry.boundingBox.clone().applyMatrix4(rel);
+        const bw = box.max.x - box.min.x, bh = box.max.y - box.min.y, bd = box.max.z - box.min.z;
+        if (bw > 0.05 && bw < 0.6 && bh > 0.03 && bh < 0.3) {
+          gh = bh * 0.98;
+          gw = gh * ASPECT;
+          if (gw > bw) { gw = bw * 0.99; gh = gw / ASPECT; }
+          gpos.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + 0.004);
+          gtilt = -Math.atan2(bd, bh);
+        }
+      }
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), this.gauges.mat);
+      screen.position.copy(gpos);
+      screen.rotation.x = gtilt;
+      g.add(screen);
+      this.cluster = screen;
+
+      // Live rearview on the model's own mirror glass
+      if (rearGlass) {
+        rearGlass.material = new THREE.MeshBasicMaterial({ map: this.rt.texture, side: THREE.DoubleSide });
+      }
+    });
   }
 
   // [cockpit3] first person in the car's own interior
@@ -721,6 +847,7 @@ export class Cockpit {
     if (this.gauges && this.frame % 2 === 1) this.gauges.draw(p, S, night, 0.033);
     const steer = clamp((p.view && S?.inp?.steer) || 0, -1, 1);
     this.wang = (this.wang || 0) + (-steer * 1.1 - (this.wang || 0)) * Math.min(1, (this.dt || 0.016) * 14); // [cockpit2] eased wheel angle
+    if (this.rhdSpin) this.rhdSpin.rotation.z = this.wang; // [cockpit] driving-test RHD wheel spin
     if (this.spin && this.wheelAxis) {
       if (this.own) this.spin.quaternion.setFromAxisAngle(this.wheelAxis, this.wang).multiply(this.spinBase); // [cockpit3] tilt kept
       else this.spin.quaternion.setFromAxisAngle(this.wheelAxis, this.wang);

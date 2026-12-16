@@ -187,6 +187,7 @@ export function fillSettings(onChange) {
   add($('set-route'), ROUTES, (r) => `${r.name} (${r.mins})`);
   add($('set-weather'), WEATHER, (w) => w.name);
   add($('set-traffic'), { light: 'Light', normal: 'Normal', heavy: 'Heavy (rush hour)' }, (v) => v);
+  add($('set-mode'), { race: 'Race', freeroam: 'Free Roam', cops: 'Cops & Robbers', chaos: 'Close-Call Chaos' }, (v) => v);
 }
 
 export function renderLobby(L, myId) {
@@ -221,9 +222,10 @@ export function renderLobby(L, myId) {
   $('player-count').textContent = `${L.players.length}/8`;
 
   const host = L.hostId === myId;
-  for (const id of ['set-route', 'set-weather', 'set-traffic']) {
+  for (const id of ['set-route', 'set-weather', 'set-traffic', 'set-mode']) {
     const s = $(id);
-    s.value = L.settings[s.dataset.key];
+    if (!s) continue;
+    s.value = L.settings[s.dataset.key] || (id === 'set-mode' ? 'race' : s.value);
     s.disabled = !host;
   }
   const busy = L.phase === 'countdown' || L.phase === 'racing';

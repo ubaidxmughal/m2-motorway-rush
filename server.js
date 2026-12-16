@@ -96,6 +96,7 @@ const VEHICLES = new Set(['cd70', 'superbike', 'h2rr', 'mehran', 'alto', 'cultus
 const ROUTES = new Set(['sprint', 'half', 'salt', 'rest', 'full']);
 const WEATHERS = new Set(['day', 'sunset', 'night', 'fog']);
 const DENSITY = new Set(['light', 'normal', 'heavy']);
+const MODES = new Set(['race', 'freeroam', 'cops', 'chaos']);
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 // garage tune shown to other players (visual mods + engine stage): whitelisted keys, small clamped integers
 const TUNE_MAX = { e: 3, s: 3, r: 3, ti: 3, sp: 2, g: 5, st: 3 };
@@ -164,6 +165,7 @@ function startRace(room) {
     route: room.settings.route,
     weather: room.settings.weather,
     traffic: room.settings.traffic,
+    mode: room.settings.mode || 'race',
     startAt,
     participants: [...room.players.keys()].sort((a, b) => a - b),
   };
@@ -286,7 +288,7 @@ function handle(p, m) {
           players: new Map(),
           hostId: p.id,
           phase: 'lobby',
-          settings: { route: 'full', weather: 'day', traffic: 'normal' },
+          settings: { route: 'full', weather: 'day', traffic: 'normal', mode: 'race' },
           race: null,
           wrecks: [],
           endTimer: null,
@@ -328,6 +330,7 @@ function handle(p, m) {
       if (ROUTES.has(m.route)) room.settings.route = m.route;
       if (WEATHERS.has(m.weather)) room.settings.weather = m.weather;
       if (DENSITY.has(m.traffic)) room.settings.traffic = m.traffic;
+      if (MODES.has(m.mode)) room.settings.mode = m.mode;
       return broadcast(room, lobbyMsg(room));
 
     case 'start':

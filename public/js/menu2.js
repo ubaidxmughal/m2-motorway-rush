@@ -85,8 +85,8 @@ export function initMenu({ garage, profile, S, screen, showMenu, showLobby, onSh
     onShowroom?.();
   }
 
-  // ---------------------------------------------------------------- lobby: route cards, weather tiles, traffic
-  const routeBox = $('route-cards'), weatherBox = $('weather-tiles'), trafficBox = $('traffic-seg');
+  // ---------------------------------------------------------------- lobby: route cards, weather tiles, traffic, mode
+  const routeBox = $('route-cards'), weatherBox = $('weather-tiles'), trafficBox = $('traffic-seg'), modeBox = $('mode-seg');
   const drive = (selId, value) => {
     const sel = $(selId);
     if (sel.disabled || sel.value === value) return;
@@ -127,12 +127,23 @@ export function initMenu({ garage, profile, S, screen, showMenu, showLobby, onSh
     trafficBox.appendChild(b);
     trafficBtns[k] = b;
   }
+  const modeBtns = {};
+  if (modeBox) {
+    for (const [k, label] of [['race', 'Race'], ['freeroam', 'Free Roam'], ['cops', 'Cops'], ['chaos', 'Chaos']]) {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.addEventListener('click', () => drive('set-mode', k));
+      modeBox.appendChild(b);
+      modeBtns[k] = b;
+    }
+  }
   function sync() {
     const host = !$('set-route').disabled;
     for (const [k, o] of Object.entries(routeCards)) o.c.classList.toggle('sel', $('set-route').value === k);
     for (const [k, t] of Object.entries(weatherTiles)) t.classList.toggle('sel', $('set-weather').value === k);
     for (const [k, b] of Object.entries(trafficBtns)) b.classList.toggle('sel', $('set-traffic').value === k);
-    for (const box of [routeBox, weatherBox, trafficBox]) box.classList.toggle('locked', !host);
+    for (const [k, b] of Object.entries(modeBtns)) b.classList.toggle('sel', ($('set-mode')?.value || 'race') === k);
+    for (const box of [routeBox, weatherBox, trafficBox, modeBox].filter(Boolean)) box.classList.toggle('locked', !host);
   }
 
   // route maps: the whole M-2 in grey, the route in green; its elevation profile underneath

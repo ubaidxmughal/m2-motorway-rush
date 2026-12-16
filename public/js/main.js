@@ -15,7 +15,7 @@ import { initInput, readInput } from './input.js';
 import { Net } from './net.js';
 import { Player, createRiderPivot } from './player.js';
 import { HorseAudio, horseFpvCam } from './horse.js'; // [horse]
-import { Remotes } from './remote.js';
+import { Remotes, attachWindowFinger, tickWindowFinger } from './remote.js';
 import { makeVehicle, getModel, TAIL_AT } from './vehicles.js';
 import { loadModels, loadHd, hdKey } from './models.js'; // [cars] + high-detail player cars
 import * as UI from './ui.js';
@@ -378,6 +378,7 @@ initInput((code) => {
   if (code === 'KeyB') { mirror.on = !mirror.on; localStorage.setItem('m2-mirror', mirror.on ? '1' : '0'); hud.popup(mirror.on ? 'Mirror on' : 'Mirror off'); } // [mirror]
   else if (code === 'KeyM') toggleMute();
   else if (code === 'KeyF') toggleFull();
+  else if (code === 'KeyG') triggerFinger();
   else if (code === 'Escape') togglePause();
   else if (code === 'Tab' || code === 'KeyV') nextSpectate();
   else if (code === 'KeyR') manualRespawn();
@@ -411,7 +412,17 @@ net.on('snap', (m) => {
 });
 net.on('wreck', (m) => onRemoteWreck(m.w));
 net.on('fx', (m) => {
-  if (!S.race || m.k !== 'horn') return;
+  if (!S.race) return;
+  if (m.k === 'finger') {
+    const e = remotes.showFinger(m.id);
+    const d = Math.hypot(m.x - camera.position.x, m.z - camera.position.z);
+    if (e && d < 90) {
+      UI.toast(`${e.name} showed you the finger! 🖕`, 'bad');
+      sound.carHorn(1 - d / 90, clamp((m.x - camera.position.x) / 40, -1, 1), 2200);
+    }
+    return;
+  }
+  if (m.k !== 'horn') return;
   const d = Math.hypot(m.x - camera.position.x, m.z - camera.position.z);
   if (d < 160) sound.carHorn(1 - d / 160, clamp((m.x - camera.position.x) / 40, -1, 1), 1500 + 2700 * (1 - d / 160)); // [audio] pan + distance
 });
@@ -717,6 +728,7 @@ function updateRace(dt, rdt, scale) {
   for (const e of remoteEvents) remoteCrashFx(e);
   dmgfx.update(dt, S, traffic, camera, S.night); // [damage]
   dmgfx.hud(!!p && !p.isHorse); // [damage] [horse]
+  if (p?.view?._finger) tickWindowFinger(p.view._finger, rdt);
   updateCamera(rdt, false);
   updateHud(p, raceT);
   updateRage(rdt); // [rage]
@@ -1206,11 +1218,22 @@ function scoring(p, dt) {
   }
 }
 
+function triggerFinger() {
+  const p = S.player;
+  if (!S.race || !p || !p.view || p.crashed) return;
+  const f = attachWindowFinger(p.view);
+  if (f) f.t = 2.2;
+  if (!net.solo) net.send({ t: 'fx', k: 'finger', x: p.x, z: p.z, s: p.speed });
+  hud.popup('🖕 SHOWED THE FINGER!', 'good', 2.0);
+  sound.carHorn?.(0.65, 0, 2200);
+}
+
 function closeCall(p, o, gap) {
   S.combo = S.comboT > 0 ? S.combo + 1 : 1;
   S.comboT = 3.5;
   S.closeCalls++;
-  const pts = Math.round((60 + p.speed * 3) * S.combo * (gap < 0.5 ? 1.5 : 1));
+  const mult = S.race?.mode === 'chaos' ? 2 : 1;
+  const pts = Math.round((60 + p.speed * 3) * S.combo * (gap < 0.5 ? 1.5 : 1) * mult);
   S.score += pts;
   p.nitro = Math.min(1, p.nitro + 0.08);
   hud.popup(`${gap < 0.5 ? 'INSANE ' : ''}CLOSE CALL${S.combo > 1 ? ' x' + S.combo : ''}  +${pts}`, 'good', 2.6);

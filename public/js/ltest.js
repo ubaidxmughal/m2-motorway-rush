@@ -732,6 +732,40 @@ async function loadTrackProps() {
   if (!running) buildTrack();
 }
 
+// Painted road arrow on the ground. 'straight' = forward arrow; 'turn' = forward then right-turn arrow at the corner.
+function layArrow(parent, kind, x, z, color) {
+  const shape = new THREE.Shape();
+  const h = 0.13;
+  if (kind === 'straight') {
+    shape.moveTo(-h, 0);
+    shape.lineTo(-h, 1.2);
+    shape.lineTo(-0.45, 1.2);
+    shape.lineTo(0, 1.75);
+    shape.lineTo(0.45, 1.2);
+    shape.lineTo(h, 1.2);
+    shape.lineTo(h, 0);
+  } else {
+    // forward, then turn right (+X) at the corner
+    shape.moveTo(-h, 0);
+    shape.lineTo(-h, 1 + h);
+    shape.lineTo(1.1, 1 + h);
+    shape.lineTo(1.1, 1.4);
+    shape.lineTo(1.6, 1.0);
+    shape.lineTo(1.1, 0.6);
+    shape.lineTo(1.1, 1 - h);
+    shape.lineTo(h, 1 - h);
+    shape.lineTo(h, 0);
+  }
+  shape.closePath();
+  const m = new THREE.Mesh(
+    new THREE.ShapeGeometry(shape),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, 0.02, z);
+  parent.add(m);
+}
+
 function addLine(parent, x1, z1, x2, z2, color = 0xfacc15, width = 0.12) {
   const dx = x2 - x1, dz = z2 - z1;
   const len = Math.hypot(dx, dz);
@@ -1045,6 +1079,12 @@ function buildTrack() {
     addConeRow(xEnd, zTop, xEnd, zInner, Math.min(step, 1.25));
     addConeRow(hw, zStart, hw, zInner, step);
     addConeRow(hw, zInner, xEnd, zInner, step);
+
+    // Painted driving guides: STRAIGHT on the entry lane, then the corner turn arrow.
+    // Shape +Y maps to world -Z (forward), so arrows point up the track.
+    layArrow(trackGroup, 'straight', 0, 2.2, '#f8fafc');
+    layArrow(trackGroup, 'turn', -1.2, -9.3, '#fde047');
+    layLabel('STRAIGHT', 0, 4.9, 0, '#f8fafc');
   }
 
   scene.add(trackGroup);
@@ -1832,6 +1872,7 @@ function startPromptForTest() {
   if (activeTest === 'bay') return `Reverse Bay Park: Drive past the bay into the blue SETUP zone, then reverse 90° into the green bay. (${t0})`;
   if (activeTest === 'slalom') return `S-Curve Slalom: Weave smoothly through the S-bend and stop with the whole car inside the blue FINISH box. (${t0})`;
   if (activeTest === 'threepoint') return `3-Point Turn: Drive into the blue TURN zone, turn 180° using D & R, then drive out into the green EXIT box. (${t0})`;
+  if (activeTest === 'lshape') return `Go straight up the entry lane, then turn right at the corner onto the arrow and stop in the box. (${t0})`;
   return selectedDiff === 'real'
     ? `Real exam. Keep moving, whole car inside the box, do not touch anything. You have ${t0}.`
     : `Drive forward and stop with the whole car inside the box at the end. Do not touch a cone or the yellow line. You have ${t0}.`;

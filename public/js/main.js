@@ -792,19 +792,35 @@ function updateRace(dt, rdt, scale) {
 
 // ---- Real Manual-Shift Drag Race (Solo & Multiplayer) ----
 const DRAG = { gear: 1, rpm: 0, msg: 'HIT GREEN ZONE!', msgT: 0, raceId: null, lane: 1 };
-// Real progressive gearbox ratios (% of the car's spec.top): short punchy 1st/2nd, taller 4th/5th/6th
-const DRAG_CAPS = [0, 0.19, 0.35, 0.53, 0.73, 0.94, 1.15];
+// Real-world gear counts per vehicle
+const DRAG_GEARS = {
+  cd70: 4, mehran: 4, bolan: 4, tractor: 4,
+  alto: 5, cultus: 5, acty: 5, city: 5,
+  corolla: 6, civic: 6, fortuner: 6, landcruiser: 6, superbike: 6, h2rr: 6, supra: 6, golf_gti: 6,
+  mclaren: 7,
+  elantra: 8,
+};
+// Real progressive gearbox ratios (% of car's spec.top) for 4, 5, 6, 7, and 8-speed gearboxes
+const DRAG_RATIOS = {
+  4: [0, 0.28, 0.56, 0.85, 1.12],
+  5: [0, 0.22, 0.43, 0.65, 0.88, 1.13],
+  6: [0, 0.19, 0.35, 0.53, 0.73, 0.94, 1.15],
+  7: [0, 0.16, 0.30, 0.46, 0.63, 0.80, 0.97, 1.15],
+  8: [0, 0.14, 0.26, 0.39, 0.53, 0.68, 0.83, 0.98, 1.15],
+};
+const dragGearCount = (p) => DRAG_GEARS[p?.key] || 6;
 
 function dragShiftUp() {
   const p = S.player;
   if (!p || p.crashed || !S.race || S.race.mode !== 'drag') return;
   if (S.race.startAt == null || net.now() < S.race.startAt) return; // no shifting before GO
-  if (DRAG.gear >= 6) return;
+  const maxG = dragGearCount(p);
+  if (DRAG.gear >= maxG) return;
   const r = DRAG.rpm;
   const top = p.spec.top || 55;
   DRAG.gear++;
-  // Boost scales with the car's real top speed & tapers in taller gears so 4th/5th never fly past instantly
-  const gearScale = Math.max(0.45, 1.05 - DRAG.gear * 0.10);
+  // Boost scales with the car's real top speed & tapers in taller gears so upper gears never fly past instantly
+  const gearScale = Math.max(0.45, 1.05 - (DRAG.gear / maxG) * 0.6);
   if (r >= 0.76 && r <= 0.92) {
     // PERFECT SHIFT! Smooth, car-matched surge
     p.speed = Math.min(top * 1.15, p.speed + top * 0.075 * gearScale);
@@ -889,9 +905,12 @@ function updateDragRace(p, dt, raceT) {
     DRAG.lane = best;
   }
   const top = p.spec.top || 55;
-  const gMin = DRAG_CAPS[DRAG.gear - 1] * top;
-  const gMax = DRAG_CAPS[DRAG.gear] * top;
-  // Realistic taller-gear drag: higher gears pull longer so 3rd/4th/5th/6th don't fly past in 1 second
+  const maxG = dragGearCount(p);
+  const caps = DRAG_RATIOS[maxG] || DRAG_RATIOS[6];
+  if (DRAG.gear > maxG) DRAG.gear = maxG;
+  const gMin = caps[DRAG.gear - 1] * top;
+  const gMax = caps[DRAG.gear] * top;
+  // Realistic taller-gear drag: higher gears pull longer so upper gears don't fly past in 1 second
   if (raceT >= 0 && DRAG.gear >= 3 && S.inp?.throttle) {
     const gearDrag = (DRAG.gear - 2) * 0.62;
     p.speed = Math.max(gMin * 0.8, p.speed - gearDrag * dt * 2.2);
@@ -903,7 +922,7 @@ function updateDragRace(p, dt, raceT) {
     p.speed = Math.max(0, p.speed - (5 + DRAG.gear * 2.8) * lug * dt);
   }
   // Cap speed at current gear's redline until the driver shifts up
-  if (raceT >= 0 && DRAG.gear < 6 && p.speed > gMax) {
+  if (raceT >= 0 && DRAG.gear < maxG && p.speed > gMax) {
     p.speed = gMax;
   }
   // Compute RPM inside the current gear band (smooth needle so shifts are readable & skill-based)
@@ -917,14 +936,14 @@ function updateDragRace(p, dt, raceT) {
   p.nitro = Math.min(1, p.nitro + dt * 0.06);
   if (DRAG.msgT > 0) {
     DRAG.msgT -= dt;
-    if (DRAG.msgT <= 0) DRAG.msg = bogged ? 'BOGGED! DOWNSHIFT [Q]!' : DRAG.gear >= 6 ? 'TOP GEAR — FULL SEND!' : 'SHIFT [E] IN GREEN ZONE!';
+    if (DRAG.msgT <= 0) DRAG.msg = bogged ? 'BOGGED! DOWNSHIFT [Q]!' : DRAG.gear >= maxG ? 'TOP GEAR — FULL SEND!' : 'SHIFT [E] IN GREEN ZONE!';
   } else if (bogged) {
     DRAG.msg = 'BOGGED! DOWNSHIFT [Q]!';
   }
   const gEl = document.getElementById('drag-gear');
   const mEl = document.getElementById('drag-msg');
   const nEl = document.getElementById('drag-needle');
-  if (gEl) gEl.textContent = `GEAR ${DRAG.gear}/6`;
+  if (gEl) gEl.textContent = `GEAR ${DRAG.gear}/${maxG}`;
   if (mEl) mEl.textContent = DRAG.msg;
   if (nEl) nEl.style.bottom = `${Math.round(DRAG.rpm * 100)}%`;
   const lights = document.querySelectorAll('#drag-lights i');

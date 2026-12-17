@@ -70,8 +70,8 @@ const CAR_META = {
 const DIFFS = {
   standard: { width: 4.2, coneStep: 1.85, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
   official: { width: 3.5, coneStep: 1.65, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
-  // Real yard: packed cone line, no pausing, box only a little longer than the car. No speed limit.
-  real: { width: 3.05, coneStep: 1.15, time: 90, hesitate: 6, speed: 0, boxPad: 0.55, label: 'Real exam' },
+  // Lahore CTO / DLIMS Punjab official L-shape track: 3.2m (10.5 ft) wide, packed cone line, tight stop box.
+  real: { width: 3.2, coneStep: 1.15, time: 90, hesitate: 6, speed: 0, boxPad: 0.55, label: 'Lahore Official Exam' },
 };
 const diffNow = () => DIFFS[selectedDiff] || DIFFS.standard;
 
@@ -336,15 +336,15 @@ function makeSignTex() {
   g.lineWidth = 10;
   g.strokeRect(12, 12, 1000, 232);
   g.fillStyle = '#ffffff';
-  g.font = '900 54px sans-serif';
+  g.font = '900 46px sans-serif';
   g.textAlign = 'center';
-  g.fillText('KHIDMAT CENTER', 512, 88);
+  g.fillText('CTO LAHORE · KHIDMAT MARKAZ', 512, 86);
   g.fillStyle = '#ffd766';
-  g.font = '700 40px sans-serif';
-  g.fillText('DRIVING LICENSE TEST', 512, 148);
+  g.font = '700 38px sans-serif';
+  g.fillText('DRIVING LICENSE TEST · DLIMS PUNJAB', 512, 146);
   g.fillStyle = '#d1fae5';
   g.font = '600 30px sans-serif';
-  g.fillText('خدمت سینٹر  ·  DLIMS', 512, 204);
+  g.fillText('ٹریفک پولیس لاہور  ·  ایل شیپ ٹریک', 512, 204);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1198,9 +1198,12 @@ function groundCar(v) {
   }
 }
 
+let spawnToken = 0;
 async function spawnCar() {
-  if (car.view) scene.remove(car.view.root);
+  const tok = ++spawnToken;
   await loadHd(selectedCar).catch(() => {});
+  if (tok !== spawnToken) return;
+  if (car.view) scene.remove(car.view.root);
   const v = makeVehicle(selectedCar, selectedColor, { hd: true });
   groundCar(v);
   attachCarLights(v);
@@ -2909,7 +2912,7 @@ const mp = { ws: null, id: 0, hostId: 0, code: '', players: new Map(), rivals: n
 function mpConnect(onOpen) {
   if (mp.ws && mp.ws.readyState === 1) { onOpen(); return; }
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const ws = new WebSocket(`${proto}//${location.host}`);
+  const ws = new WebSocket(`${proto}//${location.host}/ws`);
   mp.ws = ws;
   ws.addEventListener('open', onOpen);
   ws.addEventListener('error', () => showToast('Could not connect to multiplayer server'));
@@ -2965,7 +2968,7 @@ function mpSyncPlayers(list) {
     keep.add(p.id);
     if (!mp.rivals.has(p.id)) {
       try {
-        const v = makeVehicle(getModel(p.car || 'mehran'), p.color || '#f3f5f7');
+        const v = makeVehicle(p.car || 'mehran', p.color || '#f3f5f7');
         v.root.traverse((o) => {
           if (o.isMesh && o.material) {
             o.material = o.material.clone();

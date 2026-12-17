@@ -241,7 +241,8 @@ export function renderLobby(L, myId) {
   for (const id of ['set-route', 'set-weather', 'set-traffic', 'set-mode']) {
     const s = $(id);
     if (!s) continue;
-    s.value = L.settings[s.dataset.key] || (id === 'set-mode' ? 'race' : s.value);
+    const incoming = L.settings[s.dataset.key];
+    s.value = incoming != null && incoming !== '' ? incoming : (s.value || (id === 'set-mode' ? 'race' : s.value));
     s.disabled = !host;
   }
   const busy = L.phase === 'countdown' || L.phase === 'racing';

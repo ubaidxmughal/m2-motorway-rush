@@ -545,6 +545,9 @@ body:has(#touch:not(.hidden)) #speedo { bottom: 120px; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
 .seg button { flex: 1; padding: 9px 6px; border: 0; background: transparent; font-weight: 700; }
 .seg button.sel { background: var(--green3); }
+.mode-head { margin-top: 4px; }
+#mode-seg { flex-wrap: nowrap; }
+#mode-seg button { white-space: nowrap; padding: 9px 8px; font-size: 13px; }
 .locked { pointer-events: none; opacity: 0.65; }
 #lobby h3 .ur, #lobby h3 .ur { font-size: 13px; text-transform: none; margin-left: 6px; }
 

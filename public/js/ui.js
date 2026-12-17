@@ -196,6 +196,7 @@ export function fillSettings(onChange) {
     chaos: 'Close-Call Chaos',
     drag: 'Top Speed / Drag',
   }, (v) => v);
+  add($('set-dragkm'), { '1': '1 km', '3': '3 km', '5': '5 km', '10': '10 km', '20': '20 km' }, (v) => v);
 }
 
 export function renderLobby(L, myId) {
@@ -238,11 +239,11 @@ export function renderLobby(L, myId) {
   $('player-count').textContent = `${L.players.length}/8`;
 
   const host = L.hostId === myId;
-  for (const id of ['set-route', 'set-weather', 'set-traffic', 'set-mode']) {
+  for (const id of ['set-route', 'set-weather', 'set-traffic', 'set-mode', 'set-dragkm']) {
     const s = $(id);
     if (!s) continue;
     const incoming = L.settings[s.dataset.key];
-    s.value = incoming != null && incoming !== '' ? incoming : (s.value || (id === 'set-mode' ? 'race' : s.value));
+    s.value = incoming != null && incoming !== '' ? String(incoming) : (s.value || (id === 'set-mode' ? 'race' : id === 'set-dragkm' ? '10' : s.value));
     s.disabled = !host;
   }
   const busy = L.phase === 'countdown' || L.phase === 'racing';

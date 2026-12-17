@@ -145,13 +145,28 @@ export function initMenu({ garage, profile, S, screen, showMenu, showLobby, onSh
       modeBtns[k] = b;
     }
   }
+  const dragKmWrap = $('drag-km-wrap');
+  const dragKmBox = $('drag-km-seg');
+  const dragKmBtns = {};
+  if (dragKmBox) {
+    for (const [k, label] of [['1', '1 km'], ['3', '3 km'], ['5', '5 km'], ['10', '10 km'], ['20', '20 km']]) {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.addEventListener('click', () => drive('set-dragkm', k));
+      dragKmBox.appendChild(b);
+      dragKmBtns[k] = b;
+    }
+  }
   function sync() {
     const host = !$('set-route').disabled;
+    const curMode = $('set-mode')?.value || 'race';
     for (const [k, o] of Object.entries(routeCards)) o.c.classList.toggle('sel', $('set-route').value === k);
     for (const [k, t] of Object.entries(weatherTiles)) t.classList.toggle('sel', $('set-weather').value === k);
     for (const [k, b] of Object.entries(trafficBtns)) b.classList.toggle('sel', $('set-traffic').value === k);
-    for (const [k, b] of Object.entries(modeBtns)) b.classList.toggle('sel', ($('set-mode')?.value || 'race') === k);
-    for (const box of [routeBox, weatherBox, trafficBox, modeBox].filter(Boolean)) box.classList.toggle('locked', !host);
+    for (const [k, b] of Object.entries(modeBtns)) b.classList.toggle('sel', curMode === k);
+    for (const [k, b] of Object.entries(dragKmBtns)) b.classList.toggle('sel', ($('set-dragkm')?.value || '10') === k);
+    if (dragKmWrap) dragKmWrap.classList.toggle('hidden', curMode !== 'drag');
+    for (const box of [routeBox, weatherBox, trafficBox, modeBox, dragKmBox].filter(Boolean)) box.classList.toggle('locked', !host);
   }
 
   // route maps: the whole M-2 in grey, the route in green; its elevation profile underneath

@@ -97,6 +97,7 @@ const ROUTES = new Set(['sprint', 'ringroad', 'half', 'salt', 'rest', 'full']);
 const WEATHERS = new Set(['day', 'sunset', 'night', 'fog']);
 const DENSITY = new Set(['light', 'normal', 'heavy']);
 const MODES = new Set(['race', 'team', 'convoy', 'freeroam', 'cops', 'chaos', 'drag']);
+const DRAG_KMS = new Set([1, 3, 5, 10, 20]);
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 // garage tune shown to other players (visual mods + engine stage): whitelisted keys, small clamped integers
 const TUNE_MAX = { e: 3, s: 3, r: 3, ti: 3, sp: 2, g: 5, st: 3 };
@@ -212,6 +213,7 @@ function startRace(room) {
     weather: room.settings.weather,
     traffic: room.settings.traffic,
     mode: room.settings.mode || 'race',
+    dragKm: room.settings.dragKm || 10,
     startAt,
     participants,
   };
@@ -382,6 +384,7 @@ function handle(p, m) {
       if (WEATHERS.has(m.weather)) room.settings.weather = m.weather;
       if (DENSITY.has(m.traffic)) room.settings.traffic = m.traffic;
       if (MODES.has(m.mode)) room.settings.mode = m.mode;
+      if (DRAG_KMS.has(Number(m.dragKm))) room.settings.dragKm = Number(m.dragKm);
       return broadcast(room, lobbyMsg(room));
 
     case 'start':

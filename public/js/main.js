@@ -478,8 +478,9 @@ function beginRace(race, wrecks, spectate) {
   if (!spectate) sound.engineStart?.(); // [audio] starter motor sample, then the engine takes over
   const drag = race.mode === 'drag';
   const baseRoute = ROUTES[race.route] || ROUTES.full;
+  const dragLen = Number(race.dragKm) || 10;
   const dragFrom = Math.max(1, baseRoute.from); // stay 1 km past Ravi toll plaza (km 0)
-  const dragTo = Math.min(baseRoute.to, dragFrom + 10);
+  const dragTo = Math.min(baseRoute.to, dragFrom + dragLen);
   S.route = drag
     ? { name: `Drag · ${baseRoute.name.replace(/^[^:]*:\s*/, '')} (${Math.round(dragTo - dragFrom)} km)`, from: dragFrom, to: dragTo, ring: !!baseRoute.ring }
     : baseRoute;

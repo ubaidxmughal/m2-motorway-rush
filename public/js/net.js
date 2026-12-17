@@ -28,7 +28,7 @@ class LocalServer {
         if (m.name) this.p.name = m.name;
         return this.lobby();
       case 'settings':
-        for (const k of ['route', 'weather', 'traffic', 'mode']) if (m[k]) this.settings[k] = m[k];
+        for (const k of ['route', 'weather', 'traffic', 'mode', 'dragKm']) if (m[k] != null) this.settings[k] = m[k];
         return this.lobby();
       case 'restart':
         this.phase = 'lobby';

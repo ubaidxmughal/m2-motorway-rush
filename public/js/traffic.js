@@ -28,7 +28,7 @@ const B = 45;
 const KEEP_LEFT = 0.25, THRESH = 0.3, BSAFE = 3.0;
 const LC_CLEAR = 0.7; // [traffic] lane-change progress after which a car no longer blocks the lane it left
 const WRECK_LIFE = 55;
-const DENSITY = { light: 0.2, normal: 0.33, heavy: 0.5 };
+const DENSITY = { none: 0, light: 0.2, normal: 0.33, heavy: 0.5 }; // none = drag strip (no AI traffic)
 const EMPTY = [];
 
 // width, length, desired speed range (m/s), max accel, time headway, highest lane allowed

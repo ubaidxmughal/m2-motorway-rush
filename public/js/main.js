@@ -471,7 +471,9 @@ function beginRace(race, wrecks, spectate) {
   S.epoch = race.startAt - PRE_TIME * 1000;
   setWeather(race.weather);
   world.setRoute(S.route.from, S.route.to);
-  traffic.configure({ seed: race.seed, density: race.traffic, fromKm: S.route.from, toKm: S.route.to });
+  const drag = race.mode === 'drag';
+  setDragStrip(drag);
+  traffic.configure({ seed: race.seed, density: drag ? 'none' : race.traffic, fromKm: S.route.from, toKm: S.route.to });
   for (const w of wrecks || []) traffic.addWreck(w);
   S.inRace = !spectate && race.participants.includes(S.myId);
   Object.assign(S, {
@@ -499,7 +501,7 @@ function beginRace(race, wrecks, spectate) {
   } else fuel.end(); // [rest]
   rest.reset(); // [rest]
   if (S.lobby) remotes.sync(S.lobby.players, race.participants, S.myId);
-  if (S.inRace) police.begin(S.route); // [police]
+  if (S.inRace && !drag) police.begin(S.route); // [police] drag strip has no police
   S.ui = 'race';
   UI.screen(null);
   garage.locked = true;
@@ -507,13 +509,29 @@ function beginRace(race, wrecks, spectate) {
   hud.setRoute(S.route);
   $('touch').classList.toggle('hidden', !(TOUCH && S.inRace));
   if (spectate) hud.bigText('SPECTATING', 'You will join the next race', 'intro', 5);
-  else hud.bigText(S.route.name, `${WEATHER[race.weather].name} · ${race.traffic} traffic`, 'intro', 0);
+  else hud.bigText(S.route.name, drag ? 'Drag strip · straight road · no traffic' : `${WEATHER[race.weather].name} · ${race.traffic} traffic`, 'intro', 0);
   updateCamera(0.016, true);
   world.update(camera, true);
 }
 
+// Drag strip: dead-straight and flat (no bends, no hills). Restored to the real M-2 profile afterwards.
+let dragStrip = false;
+function setDragStrip(on) {
+  const rp = world.road;
+  if (!rp || dragStrip === on) return;
+  dragStrip = on;
+  if (on) {
+    roadBend.fn = () => [0, 0];
+    setRoadElevation(new Float32Array(rp.data.elev.length), (rp.data.stepM / 1000) * 100);
+  } else {
+    roadBend.fn = (km) => [rp.bendAt(km, ROAD_BEND.h, 0)[0], 0];
+    setRoadElevation(Float32Array.from(rp.data.elev), (rp.data.stepM / 1000) * 100);
+  }
+}
+
 function cleanupRace() {
   police.end(); // [police]
+  setDragStrip(false);
   fuel.end(); // [rest]
   rest.reset(); // [rest]
   if (S.player && !S.player.isHorse) { // [damage] bodywork carries over to the next race until repaired in the garage

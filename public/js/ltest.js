@@ -732,8 +732,9 @@ async function loadTrackProps() {
   if (!running) buildTrack();
 }
 
-// Painted road arrow on the ground. 'straight' = forward arrow; 'turn' = forward then right-turn arrow at the corner.
-function layArrow(parent, kind, x, z, color) {
+// Painted road arrow on the ground. 'straight' = forward arrow; 'turn' = forward then a turn arrow at the corner.
+// side: -1 = turn left (-X), +1 = turn right (+X). Shape +Y maps to world -Z (forward).
+function layArrow(parent, kind, x, z, color, side = 1) {
   const shape = new THREE.Shape();
   const h = 0.13;
   if (kind === 'straight') {
@@ -745,21 +746,22 @@ function layArrow(parent, kind, x, z, color) {
     shape.lineTo(h, 1.2);
     shape.lineTo(h, 0);
   } else {
-    // forward, then turn right (+X) at the corner
-    shape.moveTo(-h, 0);
-    shape.lineTo(-h, 1 + h);
-    shape.lineTo(1.1, 1 + h);
-    shape.lineTo(1.1, 1.4);
-    shape.lineTo(1.6, 1.0);
-    shape.lineTo(1.1, 0.6);
-    shape.lineTo(1.1, 1 - h);
-    shape.lineTo(h, 1 - h);
-    shape.lineTo(h, 0);
+    // forward, then turn toward `side` at the corner
+    const X = (v) => v * side;
+    shape.moveTo(X(-h), 0);
+    shape.lineTo(X(-h), 1 + h);
+    shape.lineTo(X(1.1), 1 + h);
+    shape.lineTo(X(1.1), 1.4);
+    shape.lineTo(X(1.6), 1.0);
+    shape.lineTo(X(1.1), 0.6);
+    shape.lineTo(X(1.1), 1 - h);
+    shape.lineTo(X(h), 1 - h);
+    shape.lineTo(X(h), 0);
   }
   shape.closePath();
   const m = new THREE.Mesh(
     new THREE.ShapeGeometry(shape),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide })
   );
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, 0.02, z);
@@ -840,6 +842,9 @@ function slalomCenterX(z) {
   return 3.3 * Math.sin(s * Math.PI * 2) * Math.sin(s * Math.PI);
 }
 
+// L-Shape corner direction as the driver faces forward: -1 = turn LEFT, +1 = turn RIGHT.
+const L_TURN_SIDE = -1;
+
 // Stop boxes & test geometry. Practice leaves room. The real exam box is only a little longer than the car.
 function zones() {
   const hw = trackW / 2;
@@ -908,14 +913,17 @@ function zones() {
   const armW = diffNow().armWidth || trackW;
   const zTop = -11.0;
   const zInner = zTop + armW;
-  const xEnd = 18.5;
+  const armLen = 18.5;
+  const xEnd = L_TURN_SIDE * armLen; // arm runs toward the turn side
+  const endA = L_TURN_SIDE * Math.max(10.5, armLen - 3.3 - half);
+  const endB = L_TURN_SIDE * Math.min(armLen - 0.2, armLen - 3.3 + half);
   return {
     hw, armW, zTop, zInner, xEnd,
     startX1: -hw + margin, startX2: hw - margin,
     startZ1: Math.max(zInner + 0.4, 7.4 - half),
     startZ2: Math.min(10.75, 7.4 + half),
-    endX1: Math.max(10.5, xEnd - 3.3 - half),
-    endX2: Math.min(xEnd - 0.2, xEnd - 3.3 + half),
+    endX1: Math.min(endA, endB),
+    endX2: Math.max(endA, endB),
     endZ1: zTop + margin,
     endZ2: zInner - margin,
   };
@@ -1061,29 +1069,34 @@ function buildTrack() {
     addZone(trackGroup, box.startX1, box.startZ1, box.startX2, box.startZ2, 0x22c55e);
     addZone(trackGroup, box.endX1, box.endZ1, box.endX2, box.endZ2, 0x3b82f6);
 
-    addLine(trackGroup, -hw, zStart, -hw, zTop);
-    addLine(trackGroup, -hw, zTop, xEnd, zTop);
+    // Mirror the L: outer corner wall sits on the arm side, inner wall on the other side
+    const side = L_TURN_SIDE;
+    const oW = -side * hw;
+    const iW = side * hw;
+
+    addLine(trackGroup, oW, zStart, oW, zTop);
+    addLine(trackGroup, oW, zTop, xEnd, zTop);
     addLine(trackGroup, xEnd, zTop, xEnd, zInner);
-    addLine(trackGroup, hw, zStart, hw, zInner);
-    addLine(trackGroup, hw, zInner, xEnd, zInner);
+    addLine(trackGroup, iW, zStart, iW, zInner);
+    addLine(trackGroup, iW, zInner, xEnd, zInner);
     addLine(trackGroup, -hw, zStart, hw, zStart, 0xeeeeea, 0.14);
     layLabel('START', 0, zStart + 1.2, 0, '#eeeeea');
-    layLabel('STOP', xEnd - 0.9, (zTop + zInner) / 2, -Math.PI / 2, '#eeeeea');
+    layLabel('STOP', xEnd - 0.9 * side, (zTop + zInner) / 2, side > 0 ? -Math.PI / 2 : Math.PI / 2, '#eeeeea');
 
-    placeBarriers(-hw - 1.85, zStart, -hw - 1.85, zTop - 1.2);
-    placeBarriers(-hw - 1.85, zTop - 1.85, xEnd + 1.6, zTop - 1.85);
-    placeBarriers(xEnd + 1.85, zTop, xEnd + 1.85, zInner);
+    placeBarriers(oW - side * 1.85, zStart, oW - side * 1.85, zTop - 1.2);
+    placeBarriers(oW - side * 1.85, zTop - 1.85, xEnd + 1.6 * side, zTop - 1.85);
+    placeBarriers(xEnd + 1.85 * side, zTop, xEnd + 1.85 * side, zInner);
 
-    addConeRow(-hw, zStart, -hw, zTop, step);
-    addConeRow(-hw, zTop, xEnd, zTop, step);
+    addConeRow(oW, zStart, oW, zTop, step);
+    addConeRow(oW, zTop, xEnd, zTop, step);
     addConeRow(xEnd, zTop, xEnd, zInner, Math.min(step, 1.25));
-    addConeRow(hw, zStart, hw, zInner, step);
-    addConeRow(hw, zInner, xEnd, zInner, step);
+    addConeRow(iW, zStart, iW, zInner, step);
+    addConeRow(iW, zInner, xEnd, zInner, step);
 
     // Painted driving guides: STRAIGHT on the entry lane, then the corner turn arrow.
     // Shape +Y maps to world -Z (forward), so arrows point up the track.
     layArrow(trackGroup, 'straight', 0, 2.2, '#f8fafc');
-    layArrow(trackGroup, 'turn', -1.2, -9.3, '#fde047');
+    layArrow(trackGroup, 'turn', -side * 1.2, -9.3, '#fde047', side);
     layLabel('STRAIGHT', 0, 4.9, 0, '#f8fafc');
   }
 
@@ -1872,7 +1885,7 @@ function startPromptForTest() {
   if (activeTest === 'bay') return `Reverse Bay Park: Drive past the bay into the blue SETUP zone, then reverse 90° into the green bay. (${t0})`;
   if (activeTest === 'slalom') return `S-Curve Slalom: Weave smoothly through the S-bend and stop with the whole car inside the blue FINISH box. (${t0})`;
   if (activeTest === 'threepoint') return `3-Point Turn: Drive into the blue TURN zone, turn 180° using D & R, then drive out into the green EXIT box. (${t0})`;
-  if (activeTest === 'lshape') return `Go straight up the entry lane, then turn right at the corner onto the arrow and stop in the box. (${t0})`;
+  if (activeTest === 'lshape') return `Go straight up the entry lane, then turn ${L_TURN_SIDE < 0 ? 'left' : 'right'} at the corner onto the arrow and stop in the box. (${t0})`;
   return selectedDiff === 'real'
     ? `Real exam. Keep moving, whole car inside the box, do not touch anything. You have ${t0}.`
     : `Drive forward and stop with the whole car inside the box at the end. Do not touch a cone or the yellow line. You have ${t0}.`;
@@ -2555,7 +2568,7 @@ function carInLane() {
         const hw = trackW / 2;
         const zStart = 11.0, zTop = box.zTop, zInner = box.zInner, xEnd = box.xEnd;
         const inLeg = x >= -hw && x <= hw && z >= zTop && z <= zStart;
-        const inArm = x >= -hw && x <= xEnd && z >= zTop && z <= zInner;
+        const inArm = x >= Math.min(-hw, xEnd) && x <= Math.max(hw, xEnd) && z >= zTop && z <= zInner;
         if (!inLeg && !inArm) return false;
       }
     }
@@ -2723,10 +2736,14 @@ function glassEdgeDistance(mesh) {
 function drawMinimap() {
   const w = minimap.width, h = minimap.height;
   mctx.clearRect(0, 0, w, h);
-  const ox = activeTest === 'lshape' ? 12 : 16;
+  // L-Shape arm may run left (negative X), so shift the radar to keep the whole yard visible
+  const ox = activeTest === 'lshape' ? (L_TURN_SIDE < 0 ? 25 : 12) : 16;
   const toX = (x) => (x + ox) * 4.7;
   const toY = (z) => (z + 15) * 5.2;
-  const rect = (x1, z1, x2, z2) => mctx.fillRect(toX(x1), toY(z1), (x2 - x1) * 4.7, (z2 - z1) * 5.2);
+  const rect = (x1, z1, x2, z2) => mctx.fillRect(
+    toX(Math.min(x1, x2)), toY(Math.min(z1, z2)),
+    Math.abs(x2 - x1) * 4.7, Math.abs(z2 - z1) * 5.2
+  );
 
   const box = zones();
   mctx.fillStyle = '#25382d';

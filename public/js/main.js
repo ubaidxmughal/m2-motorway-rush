@@ -676,6 +676,10 @@ function updateRace(dt, rdt, scale) {
       if (S.cineShield > 0) S.cineShield -= rdt;
       inp = fuel.filter(inp); // [rest] no fuel = no throttle
       if (S.restHold) inp = { throttle: 0, brake: 1, steer: 0, nitro: false, horn: false, hold: true }; // [rest] stopped at the pump (hold: no reverse)
+      if (S.race?.mode === 'drag') {
+        const tx = LANE_X[DRAG.lane] ?? LANE_X[1];
+        inp = { ...inp, steer: clamp((tx - p.x) * 0.55, -1, 1) };
+      }
       p.update(dt, inp, cx);
       fuel.update(dt, p, inp, hud); // [rest]
       S.inp = inp;
@@ -758,7 +762,7 @@ function updateRace(dt, rdt, scale) {
 }
 
 // ---- Real Manual-Shift Drag Race (Solo & Multiplayer) ----
-const DRAG = { gear: 1, rpm: 0, msg: 'HIT GREEN ZONE!', msgT: 0, raceId: null };
+const DRAG = { gear: 1, rpm: 0, msg: 'HIT GREEN ZONE!', msgT: 0, raceId: null, lane: 1 };
 const DRAG_CAPS = [0, 0.24, 0.42, 0.60, 0.77, 0.92, 1.18]; // speed fraction per gear (1..6)
 
 function dragShiftUp() {
@@ -821,6 +825,8 @@ window.addEventListener('keydown', (e) => {
   if (S.race?.mode !== 'drag' || !S.player || S.player.crashed) return;
   if (e.code === 'KeyE') dragShiftUp();
   else if (e.code === 'KeyQ') dragShiftDown();
+  else if (e.code === 'KeyA' || e.code === 'ArrowLeft') DRAG.lane = Math.max(0, DRAG.lane - 1);
+  else if (e.code === 'KeyD' || e.code === 'ArrowRight') DRAG.lane = Math.min(LANE_X.length - 1, DRAG.lane + 1);
 });
 document.getElementById('drag-shift-btn')?.addEventListener('click', dragShiftUp);
 document.getElementById('drag-down-btn')?.addEventListener('click', dragShiftDown);
@@ -836,6 +842,13 @@ function updateDragRace(p, dt, raceT) {
     DRAG.rpm = 0.15;
     DRAG.msg = 'HOLD GAS & SHIFT [E] IN GREEN!';
     DRAG.msgT = 0;
+    // Snap to nearest starting lane
+    let best = 1, bestD = 999;
+    for (let i = 0; i < LANE_X.length; i++) {
+      const d = Math.abs(LANE_X[i] - p.x);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    DRAG.lane = best;
   }
   const top = p.spec.top || 55;
   const gMin = DRAG_CAPS[DRAG.gear - 1] * top;

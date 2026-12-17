@@ -564,3 +564,31 @@ body:has(#touch:not(.hidden)) #speedo { bottom: 120px; }
 }
 .sr-bottom .primary.big { width: auto; min-width: 260px; }
 a.gm-item { text-decoration: none; }
+
+/* Drag Race Manual-Shift Tachometer HUD */
+#drag-hud {
+  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+  width: min(380px, 86vw); padding: 10px 14px; border-radius: 14px;
+  background: rgba(6, 16, 11, 0.86); border: 1px solid rgba(245, 197, 66, 0.45);
+  box-shadow: 0 10px 28px rgba(0,0,0,0.5); z-index: 15; pointer-events: auto;
+  display: flex; flex-direction: column; gap: 8px;
+}
+#drag-hud.hidden { display: none; }
+.drag-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; letter-spacing: 0.5px; }
+.drag-title { color: #f5c542; }
+#drag-gear { color: #fff; font-size: 14px; }
+#drag-msg { color: #4ade80; font-size: 11px; }
+.drag-bar { position: relative; height: 18px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.drag-zone-good { position: absolute; left: 62%; width: 34%; top: 0; bottom: 0; background: rgba(250, 204, 21, 0.35); }
+.drag-zone-perf { position: absolute; left: 76%; width: 16%; top: 0; bottom: 0; background: rgba(34, 197, 94, 0.82); box-shadow: 0 0 12px #22c55e; }
+.drag-zone-red  { position: absolute; left: 92%; width: 8%;  top: 0; bottom: 0; background: rgba(239, 68, 68, 0.85); }
+#drag-needle {
+  position: absolute; left: 0%; top: -2px; bottom: -2px; width: 6px; border-radius: 3px;
+  background: #fff; box-shadow: 0 0 10px #fff; transform: translateX(-50%);
+}
+#drag-shift-btn {
+  width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; font-weight: 900; font-size: 13px;
+  letter-spacing: 0.8px; cursor: pointer; color: #052012;
+  background: linear-gradient(135deg, #4ade80, #22c55e);
+}
+#drag-shift-btn:active { transform: scale(0.98); }

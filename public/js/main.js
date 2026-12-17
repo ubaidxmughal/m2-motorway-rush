@@ -719,7 +719,8 @@ function updateRace(dt, rdt, scale) {
   dmgfx.hud(!!p && !p.isHorse); // [damage] [horse]
   if (p && !p.crashed && S.race) {
     const mode = S.race.mode || 'race';
-    if (mode === 'drag') p.nitro = Math.min(1, p.nitro + dt * 0.08);
+    if (mode === 'drag') updateDragRace(p, dt, raceT);
+    else document.getElementById('drag-hud')?.classList.add('hidden');
     if (mode === 'convoy' || mode === 'team') {
       let nearMate = false;
       for (const r of remotes.map.values()) {
@@ -736,6 +737,96 @@ function updateRace(dt, rdt, scale) {
   updateRage(rdt); // [rage]
   S.dtAudio = rdt; // [damage]
   raceAudio(p, raceT);
+}
+
+// ---- Real Manual-Shift Drag Race (Solo & Multiplayer) ----
+const DRAG = { gear: 1, rpm: 0, msg: 'HIT GREEN ZONE!', msgT: 0, raceId: null };
+const DRAG_CAPS = [0, 0.24, 0.42, 0.60, 0.77, 0.92, 1.18]; // speed fraction per gear (1..6)
+
+function dragShiftUp() {
+  const p = S.player;
+  if (!p || p.crashed || !S.race || S.race.mode !== 'drag') return;
+  if (DRAG.gear >= 6) return;
+  const r = DRAG.rpm;
+  DRAG.gear++;
+  if (r >= 0.76 && r <= 0.92) {
+    // PERFECT SHIFT! Huge speed & nitro surge
+    p.speed = Math.min(p.spec.top * 1.18, p.speed + 11.5);
+    p.nitro = Math.min(1, p.nitro + 0.25);
+    S.score += 500;
+    DRAG.msg = 'PERFECT SHIFT! 🔥 +500';
+    DRAG.msgT = 1.4;
+    hud.popup('PERFECT SHIFT! 🔥', 'good');
+    sound.beep?.(true);
+  } else if ((r >= 0.62 && r < 0.76) || (r > 0.92 && r <= 0.96)) {
+    p.speed = Math.min(p.spec.top * 1.12, p.speed + 4.8);
+    p.nitro = Math.min(1, p.nitro + 0.10);
+    S.score += 200;
+    DRAG.msg = 'GOOD SHIFT! +200';
+    DRAG.msgT = 1.2;
+    hud.popup('GOOD SHIFT!', 'good');
+  } else if (r > 0.96) {
+    p.speed = Math.max(0, p.speed - 2.5);
+    DRAG.msg = 'OVER-REV! SHIFT EARLIER!';
+    DRAG.msgT = 1.2;
+    hud.popup('OVER-REV!', 'bad');
+  } else {
+    p.speed = Math.max(0, p.speed - 2.0);
+    DRAG.msg = 'EARLY SHIFT! WAIT FOR GREEN!';
+    DRAG.msgT = 1.2;
+    hud.popup('EARLY SHIFT!', 'bad');
+  }
+  DRAG.rpm = 0.34;
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'KeyE' && S.race?.mode === 'drag' && S.player && !S.player.crashed) {
+    dragShiftUp();
+  }
+});
+document.getElementById('drag-shift-btn')?.addEventListener('click', dragShiftUp);
+
+function updateDragRace(p, dt, raceT) {
+  const el = document.getElementById('drag-hud');
+  if (!el) return;
+  el.classList.remove('hidden');
+  // Reset gear at the start of each new drag race
+  if (DRAG.raceId !== S.race.startAt) {
+    DRAG.raceId = S.race.startAt;
+    DRAG.gear = 1;
+    DRAG.rpm = 0.15;
+    DRAG.msg = 'HOLD GAS & SHIFT [E] IN GREEN!';
+    DRAG.msgT = 0;
+  }
+  const top = p.spec.top || 55;
+  const gMin = DRAG_CAPS[DRAG.gear - 1] * top;
+  const gMax = DRAG_CAPS[DRAG.gear] * top;
+  // Cap speed at current gear's redline until the driver shifts up
+  if (raceT >= 0 && DRAG.gear < 6 && p.speed > gMax) {
+    p.speed = gMax;
+  }
+  // Compute RPM inside the current gear band
+  if (raceT < 0) {
+    DRAG.rpm = S.inp?.throttle ? Math.min(0.86, DRAG.rpm + dt * 1.4) : Math.max(0.15, DRAG.rpm - dt * 1.2);
+  } else {
+    const band = Math.max(4, gMax - gMin);
+    const targetRpm = Math.max(0.18, Math.min(1, (p.speed - gMin * 0.72) / (band * 1.08)));
+    DRAG.rpm += (targetRpm - DRAG.rpm) * Math.min(1, dt * 12);
+    // Auto downshift if driver slows way down
+    if (DRAG.gear > 1 && p.speed < gMin * 0.55) DRAG.gear--;
+  }
+  p.nitro = Math.min(1, p.nitro + dt * 0.06);
+  if (DRAG.msgT > 0) {
+    DRAG.msgT -= dt;
+    if (DRAG.msgT <= 0) DRAG.msg = DRAG.gear >= 6 ? 'TOP GEAR — FULL SEND!' : 'SHIFT [E] IN GREEN ZONE!';
+  }
+  const gEl = document.getElementById('drag-gear');
+  const mEl = document.getElementById('drag-msg');
+  const nEl = document.getElementById('drag-needle');
+  if (gEl) gEl.textContent = `GEAR ${DRAG.gear}/6`;
+  if (mEl) mEl.textContent = DRAG.msg;
+  if (nEl) nEl.style.left = `${Math.round(DRAG.rpm * 100)}%`;
 }
 
 function countdown(raceT) {

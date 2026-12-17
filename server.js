@@ -473,6 +473,14 @@ function handle(p, m) {
       ltBroadcast(r, ltRoomMsg(r), p.id);
       return;
     }
+    case 'lt_cfg': {
+      const r = p.ltRoom;
+      if (!r || r.hostId !== p.id) return;
+      if (m.test) r.test = String(m.test).slice(0, 16);
+      if (m.diff) r.diff = String(m.diff).slice(0, 16);
+      ltBroadcast(r, ltRoomMsg(r));
+      return;
+    }
     case 'lt_start': {
       const r = p.ltRoom;
       if (!r || r.hostId !== p.id) return;

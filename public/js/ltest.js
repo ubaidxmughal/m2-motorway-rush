@@ -68,10 +68,10 @@ const CAR_META = {
 };
 
 const DIFFS = {
-  standard: { width: 4.2, armWidth: 4.0, coneStep: 1.85, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
-  official: { width: 3.35, armWidth: 3.05, coneStep: 1.65, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
+  standard: { width: 4.2, armWidth: 4.0, coneStep: 2.6, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
+  official: { width: 3.35, armWidth: 3.05, coneStep: 2.4, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
   // Exact Lahore CTO / DLIMS Punjab L-shape: 10 ft (3.05m) entry arm, 9 ft (2.74m) reverse arm, ~65 ft (19.8m) arms, 5s stop limit.
-  real: { width: 3.05, armWidth: 2.74, coneStep: 1.5, time: 90, hesitate: 5, speed: 0, boxPad: 0.55, label: 'Lahore Official Exam' },
+  real: { width: 3.05, armWidth: 2.74, coneStep: 2.2, time: 90, hesitate: 5, speed: 0, boxPad: 0.55, label: 'Lahore Official Exam' },
 };
 const diffNow = () => DIFFS[selectedDiff] || DIFFS.standard;
 
@@ -2893,6 +2893,7 @@ function syncTestBadges() {
 
 document.querySelectorAll('.test-opt').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (mp.code && mp.id !== mp.hostId) { showToast('Only the room host can change the test'); return; }
     document.querySelectorAll('.test-opt').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     selectedMode = btn.dataset.test;
@@ -2900,6 +2901,7 @@ document.querySelectorAll('.test-opt').forEach(btn => {
     syncRules();
     buildTrack();
     resetCarPose();
+    if (mp.code && mp.id === mp.hostId) mpSend({ t: 'lt_cfg', test: activeTest, diff: selectedDiff });
   });
 });
 
@@ -2970,11 +2972,13 @@ function syncRules() {
 
 document.querySelectorAll('.diff-opt').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (mp.code && mp.id !== mp.hostId) { showToast('Only the room host can change the track'); return; }
     document.querySelectorAll('.diff-opt').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     selectedDiff = btn.dataset.diff;
     syncRules();
     buildTrack();
+    if (mp.code && mp.id === mp.hostId) mpSend({ t: 'lt_cfg', test: activeTest, diff: selectedDiff });
   });
 });
 syncRules();
@@ -3064,6 +3068,20 @@ function mpSyncPlayers(list) {
 function mpSyncRoom(m) {
   mp.code = m.code;
   mp.hostId = m.hostId;
+  // Keep every player in the room on the exact same test and track difficulty
+  let changed = false;
+  if (m.test && TESTS[m.test] && activeTest !== m.test) {
+    selectedMode = m.test;
+    activeTest = m.test;
+    document.querySelectorAll('.test-opt').forEach(b => b.classList.toggle('active', b.dataset.test === m.test));
+    changed = true;
+  }
+  if (m.diff && DIFFS[m.diff] && selectedDiff !== m.diff) {
+    selectedDiff = m.diff;
+    document.querySelectorAll('.diff-opt').forEach(b => b.classList.toggle('active', b.dataset.diff === m.diff));
+    changed = true;
+  }
+  if (changed && !running) { syncRules(); buildTrack(); resetCarPose(); }
   mpSyncPlayers(m.players || []);
   document.getElementById('mp-join-row')?.classList.add('hidden');
   document.getElementById('mp-room-info')?.classList.remove('hidden');
@@ -3145,8 +3163,12 @@ btnStart.addEventListener('click', () => {
   } else {
     activeTest = selectedMode;
   }
-  if (mp.code && mp.id === mp.hostId) {
-    mpSend({ t: 'lt_start', test: activeTest, diff: selectedDiff });
+  if (mp.code) {
+    if (mp.id === mp.hostId) {
+      mpSend({ t: 'lt_start', test: activeTest, diff: selectedDiff });
+    } else {
+      showToast('Waiting for room host to start the test...');
+    }
     return;
   }
   resetTest();

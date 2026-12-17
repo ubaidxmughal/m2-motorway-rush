@@ -775,42 +775,46 @@ function updateRace(dt, rdt, scale) {
 
 // ---- Real Manual-Shift Drag Race (Solo & Multiplayer) ----
 const DRAG = { gear: 1, rpm: 0, msg: 'HIT GREEN ZONE!', msgT: 0, raceId: null, lane: 1 };
-const DRAG_CAPS = [0, 0.24, 0.42, 0.60, 0.77, 0.92, 1.18]; // speed fraction per gear (1..6)
+// Real progressive gearbox ratios (% of the car's spec.top): short punchy 1st/2nd, taller 4th/5th/6th
+const DRAG_CAPS = [0, 0.19, 0.35, 0.53, 0.73, 0.94, 1.15];
 
 function dragShiftUp() {
   const p = S.player;
   if (!p || p.crashed || !S.race || S.race.mode !== 'drag') return;
   if (DRAG.gear >= 6) return;
   const r = DRAG.rpm;
+  const top = p.spec.top || 55;
   DRAG.gear++;
+  // Boost scales with the car's real top speed & tapers in taller gears so 4th/5th never fly past instantly
+  const gearScale = Math.max(0.45, 1.05 - DRAG.gear * 0.10);
   if (r >= 0.76 && r <= 0.92) {
-    // PERFECT SHIFT! Huge speed & nitro surge
-    p.speed = Math.min(p.spec.top * 1.18, p.speed + 11.5);
-    p.nitro = Math.min(1, p.nitro + 0.25);
+    // PERFECT SHIFT! Smooth, car-matched surge
+    p.speed = Math.min(top * 1.15, p.speed + top * 0.075 * gearScale);
+    p.nitro = Math.min(1, p.nitro + 0.22);
     S.score += 500;
     DRAG.msg = 'PERFECT SHIFT! 🔥 +500';
     DRAG.msgT = 1.4;
     hud.popup('PERFECT SHIFT! 🔥', 'good');
     sound.beep?.(true);
   } else if ((r >= 0.62 && r < 0.76) || (r > 0.92 && r <= 0.96)) {
-    p.speed = Math.min(p.spec.top * 1.12, p.speed + 4.8);
-    p.nitro = Math.min(1, p.nitro + 0.10);
+    p.speed = Math.min(top * 1.10, p.speed + top * 0.035 * gearScale);
+    p.nitro = Math.min(1, p.nitro + 0.08);
     S.score += 200;
     DRAG.msg = 'GOOD SHIFT! +200';
     DRAG.msgT = 1.2;
     hud.popup('GOOD SHIFT!', 'good');
   } else if (r > 0.96) {
-    p.speed = Math.max(0, p.speed - 2.5);
+    p.speed = Math.max(0, p.speed - top * 0.03);
     DRAG.msg = 'OVER-REV! SHIFT EARLIER!';
     DRAG.msgT = 1.2;
     hud.popup('OVER-REV!', 'bad');
   } else {
-    p.speed = Math.max(0, p.speed - 2.0);
+    p.speed = Math.max(0, p.speed - top * 0.025);
     DRAG.msg = 'EARLY SHIFT! WAIT FOR GREEN!';
     DRAG.msgT = 1.2;
     hud.popup('EARLY SHIFT!', 'bad');
   }
-  DRAG.rpm = 0.34;
+  DRAG.rpm = 0.36;
 }
 
 // Downshift (Q): a low-rpm "torque" downshift recovers a little speed; a downshift at high rpm just costs speed

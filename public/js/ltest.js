@@ -2628,12 +2628,12 @@ function updateCamera(dt) {
   const locked = mode === 'cabin' || mode === 'hood';
 
   if (mode === 'cabin') {
-    // Right-hand drive seat: wide real-window FOV, clear view over the hood, and natural head-turn into corners
-    if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
+    // Right-hand drive seat: keep headliner flush at top of screen, with natural head-turn into corners
+    if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
     const e = driverEye();
-    const lookX = -car.steer * 2.6; // gently look into the turn like a real driver
-    camGoal.copy(carPoint(e.x, e.y + 0.06, e.z - 0.08));
-    camTarget.copy(carPoint(e.x + lookX, e.y - 0.48, e.z - 10));
+    const lookX = -car.steer * 2.4; // gently look into the turn like a real driver
+    camGoal.copy(carPoint(e.x, e.y - 0.03, e.z - 0.06));
+    camTarget.copy(carPoint(e.x + lookX, e.y - 0.54, e.z - 10));
   } else {
     if (camera.fov !== 58) { camera.fov = 58; camera.updateProjectionMatrix(); }
     if (mode === 'chase') {

@@ -68,10 +68,10 @@ const CAR_META = {
 };
 
 const DIFFS = {
-  standard: { width: 4.2, coneStep: 1.85, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
-  official: { width: 3.5, coneStep: 1.65, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
-  // Lahore CTO / DLIMS Punjab official L-shape track: 3.2m (10.5 ft) wide, packed cone line, tight stop box.
-  real: { width: 3.2, coneStep: 1.15, time: 90, hesitate: 6, speed: 0, boxPad: 0.55, label: 'Lahore Official Exam' },
+  standard: { width: 4.2, armWidth: 4.0, coneStep: 1.85, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
+  official: { width: 3.35, armWidth: 3.05, coneStep: 1.65, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
+  // Exact Lahore CTO / DLIMS Punjab L-shape: 10 ft (3.05m) entry arm, 9 ft (2.74m) reverse arm, ~65 ft (19.8m) arms, 5s stop limit.
+  real: { width: 3.05, armWidth: 2.74, coneStep: 1.15, time: 90, hesitate: 5, speed: 0, boxPad: 0.55, label: 'Lahore Official Exam' },
 };
 const diffNow = () => DIFFS[selectedDiff] || DIFFS.standard;
 
@@ -870,16 +870,18 @@ function zones() {
     };
   }
 
-  // Default: L-Shape
+  // Default: Exact Lahore CTO / DLIMS Punjab L-Shape (10ft entry arm, 9ft reverse arm, ~65ft / 19.8m arms)
+  const armW = diffNow().armWidth || trackW;
   const zTop = -11.0;
-  const zInner = zTop + trackW;
+  const zInner = zTop + armW;
+  const xEnd = 18.5;
   return {
-    hw, zTop, zInner,
+    hw, armW, zTop, zInner, xEnd,
     startX1: -hw + margin, startX2: hw - margin,
     startZ1: Math.max(zInner + 0.4, 7.4 - half),
     startZ2: Math.min(10.75, 7.4 + half),
-    endX1: Math.max(7.6, 11.2 - half),
-    endX2: Math.min(14.3, 11.2 + half),
+    endX1: Math.max(10.5, xEnd - 3.3 - half),
+    endX2: Math.min(xEnd - 0.2, xEnd - 3.3 + half),
     endZ1: zTop + margin,
     endZ2: zInner - margin,
   };
@@ -1015,12 +1017,12 @@ function buildTrack() {
     placeBarriers(-rhw - 1.8, zStart, -rhw - 1.8, zTop);
     placeBarriers(rhw + 1.8, zStart, rhw + 1.8, zTop);
   } else {
-    // L-Shape
+    // Exact Lahore CTO / DLIMS Punjab L-Shape
     const hw = trackW / 2;
     const zStart = 11.0;
-    const zTop = -11.0;
-    const zInner = zTop + trackW;
-    const xEnd = 14.5;
+    const zTop = box.zTop;
+    const zInner = box.zInner;
+    const xEnd = box.xEnd;
 
     addZone(trackGroup, box.startX1, box.startZ1, box.startX2, box.startZ2, 0x22c55e);
     addZone(trackGroup, box.endX1, box.endZ1, box.endX2, box.endZ2, 0x3b82f6);
@@ -1930,6 +1932,8 @@ function finishTheoryTest() {
   resultOverlay.classList.remove('hidden');
 }
 
+let revCorrections = 0;
+let revCorrecting = false;
 function resetTest() {
   if (activeTest === 'theory') {
     startTheoryTest();
@@ -1941,6 +1945,8 @@ function resetTest() {
   elapsed = 0;
   conesHit = 0;
   stage = 1;
+  revCorrections = 0;
+  revCorrecting = false;
   testFinished = false;
   pendingFailTimer = 0;
   pendingFailReason = '';
@@ -2388,8 +2394,18 @@ function stepPhysics(dt) {
       return;
     }
     if (stage === 2 && car.speed > backLimit) {
-      finishTest(false, 'Failed. No driving forward to correct during the reverse.');
-      return;
+      if (!revCorrecting) {
+        revCorrections++;
+        revCorrecting = true;
+        if (revCorrections === 1) {
+          showToast('1/1 forward correction used (Lahore Traffic Police rule) — now reverse!', true);
+        } else {
+          finishTest(false, 'Failed. Only 1 forward correction is allowed during the reverse.');
+          return;
+        }
+      }
+    } else if (stage === 2 && car.speed < -0.2) {
+      revCorrecting = false;
     }
   }
   if (Math.abs(car.speed) > 0.3) {
@@ -2496,7 +2512,7 @@ function carInLane() {
         if (x < -box.rhw || x > box.rhw || z < box.zTop || z > box.zStart) return false;
       } else {
         const hw = trackW / 2;
-        const zStart = 11.0, zTop = -11.0, zInner = zTop + trackW, xEnd = 14.5;
+        const zStart = 11.0, zTop = box.zTop, zInner = box.zInner, xEnd = box.xEnd;
         const inLeg = x >= -hw && x <= hw && z >= zTop && z <= zStart;
         const inArm = x >= -hw && x <= xEnd && z >= zTop && z <= zInner;
         if (!inLeg && !inArm) return false;
@@ -2705,9 +2721,9 @@ function drawMinimap() {
     mctx.fillStyle = 'rgba(34,197,94,0.45)';  rect(box.endX1, box.endZ1, box.endX2, box.endZ2);
   } else {
     const hw = trackW / 2;
-    const zTop = -11.0, xEnd = 14.5;
+    const zTop = box.zTop, zInner = box.zInner, xEnd = box.xEnd;
     rect(-hw, zTop, hw, 11);
-    rect(-hw, zTop, xEnd, zTop + trackW);
+    rect(-hw, zTop, xEnd, zInner);
     mctx.fillStyle = 'rgba(34,197,94,0.45)';  rect(box.startX1, box.startZ1, box.startX2, box.startZ2);
     mctx.fillStyle = 'rgba(59,130,246,0.45)'; rect(box.endX1, box.endZ1, box.endX2, box.endZ2);
   }

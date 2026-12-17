@@ -71,7 +71,7 @@ const DIFFS = {
   standard: { width: 4.2, armWidth: 4.0, coneStep: 1.85, time: 120, hesitate: 10, speed: 0, boxPad: 1.35, label: 'Practice lane' },
   official: { width: 3.35, armWidth: 3.05, coneStep: 1.65, time: 120, hesitate: 8, speed: 0, boxPad: 0.9, label: 'Traffic Police lane' },
   // Exact Lahore CTO / DLIMS Punjab L-shape: 10 ft (3.05m) entry arm, 9 ft (2.74m) reverse arm, ~65 ft (19.8m) arms, 5s stop limit.
-  real: { width: 3.05, armWidth: 2.74, coneStep: 1.15, time: 90, hesitate: 5, speed: 0, boxPad: 0.55, label: 'Lahore Official Exam' },
+  real: { width: 3.05, armWidth: 2.74, coneStep: 1.5, time: 90, hesitate: 5, speed: 0, boxPad: 0.55, label: 'Lahore Official Exam' },
 };
 const diffNow = () => DIFFS[selectedDiff] || DIFFS.standard;
 
@@ -725,7 +725,7 @@ async function loadTrackProps() {
     loader.loadAsync('/models/places/jersey_barrier.glb').catch(() => null),
   ]);
   if (cone) {
-    coneTemplate = fitProp(cone.scene, { h: 0.90 });
+    coneTemplate = fitProp(cone.scene, { h: 0.60 });
     coneRadius = THREE.MathUtils.clamp(coneTemplate.userData.radius || 0.18, 0.14, 0.22);
   }
   if (bar) barrierTemplate = fitProp(bar.scene, { len: 2.45, alongX: true });

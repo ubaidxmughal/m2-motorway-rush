@@ -488,6 +488,7 @@ function bayMarker(group, x, z) {
 // ------------------------------------------------------------------ the service area
 const PARKED = ['corolla', 'mehran', 'civic', 'city', 'alto', 'cultus', 'fortuner', 'landcruiser', 'hilux', 'corolla', 'mehran', 'civic', 'bolan', 'cultus'];
 const FAISAL_X = 190; // north-east of the Islamabad end: to the right of the northbound carriageway
+const MOSQUE_X = 150; // [landmark] roadside mosque, right of the carriageway, clear of the building rows
 const COLORS = [0xf2f2f2, 0xc0c4c8, 0x141414, 0xa31f2a, 0x2a4f8f, 0x6b6b6b, 0xe9e2cf, 0x1e5a3a, 0x7a2c2c];
 
 class Area {
@@ -1126,6 +1127,7 @@ export class Rest {
       }
     }
     this._faisal(camZ);
+    this._mosqueLandmark(camZ); // [landmark] real stylized mosque beside the road in Lahore's suburbs
     {
       let best = null;
       for (const a of this.areas) if (a.built && a.group.visible && a.z0 - camZ > -160 && a.z0 - camZ < 200 && (!best || Math.abs(a.z0 - camZ) < Math.abs(best.z0 - camZ))) best = a;
@@ -1415,6 +1417,33 @@ export class Rest {
     this.dwell = 0.5;
     this.h.toast(`Towed to ${pick.name}.`);
     if (f && this.h.profile.money < 5 * 265) f.litres = Math.max(f.litres, Math.min(f.capacity, 6)); // the tow driver spots you a few litres
+  }
+
+  // [landmark] Stylized mosque (Sketchfab, CC Attribution) beside the carriageway, a few km out of Lahore
+  _mosqueLandmark(camZ) {
+    const km = 24;
+    const z = CFG.kmToZ(km);
+    const near = camZ - z < 2000 && camZ - z > -500;
+    if (near && !this.lmk && !this.lmkLoading) {
+      this.lmkLoading = true;
+      place('places/stylized_mosque.glb').then((m) => {
+        const grp = new THREE.Group();
+        grp.add(m);
+        m.scale.setScalar(0.1); // model is ~318 units tall in its source file; ~32 m here
+        grp.position.set(MOSQUE_X, 0, z);
+        grp.rotation.y = -Math.PI / 2 + 0.3;
+        this.scene.add(grp);
+        this.lmk = grp;
+      }).catch((e) => console.warn('[rest] mosque landmark', e));
+    }
+    if (this.lmk) {
+      this.lmk.visible = near;
+      const T = this.world?.terrain;
+      if (T?.loaded && !this._lmkY) {
+        this._lmkY = true;
+        this.lmk.position.y = Math.max(0, T.heightAt(z, MOSQUE_X));
+      }
+    }
   }
 
   // ---------------------------------------------------------------- Faisal Mosque landmark (north-east of the Islamabad end)

@@ -101,3 +101,5 @@ Per-asset authors (Sketchfab, CC Attribution 4.0) [buildings review]:
 - `elantra` — “Hyundai Elantra N (2026)” by [geyges](https://sketchfab.com/geyges), Free Standard. Source: https://sketchfab.com/3d-models/hyundai-elantra-n-2026-573fa6febfcf4c9284005441c220dc44. Modified: simplified, textures resized, compressed.
 - `h2rr` — “Kawasaki H2 rr” by [itadorisenpai76](https://sketchfab.com/itadorisenpai76), Free Standard. Source: https://sketchfab.com/3d-models/kawasaki-h2-rr-90b703363d4c4da1bc3fce40b5b57633. Modified: simplified, textures resized, compressed.
 - `plate_saudi` — “Saudi license plate │ لوحة سيارة سعودية” by [KSA-KSA](https://sketchfab.com/KSA-KSA), Free Standard. Source: https://sketchfab.com/3d-models/saudi-license-plate-6653e8f2d7984b6daaeed3a42584f527. Modified: simplified, textures resized, compressed.
+
+- `places/stylized_mosque.glb` — "Stylized Mosque" by ChrisCLP, CC Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: https://sketchfab.com/3d-models/stylized-mosque-f18722b66d1e459b94e189fb3f41781f. Modified: scaled to game metres; used as a roadside landmark.

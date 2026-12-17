@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { loadModels, loadHd } from './models.js';
-import { makeVehicle, paintVehicle, getModel } from './vehicles.js';
+import { makeVehicle, paintVehicle, getModel, TAIL_AT } from './vehicles.js';
 import { rollWheels } from './wheels.js';
 import { loadPeople, createOfficer, createPerson } from './people.js';
 import { vegetation } from './trees.js';
@@ -1140,24 +1140,52 @@ function attachCarLights(v) {
   brakeGlowLevel = 0;
   reverseGlowLevel = 0;
 
-  v.model.updateWorldMatrix(true, true);
-  const box = new THREE.Box3().setFromObject(v.model);
-  const validBox = !box.isEmpty() && isFinite(box.max.z);
-  const halfW = validBox ? (box.max.x - box.min.x) * 0.5 : v.w * 0.5;
-  const carH = validBox ? (box.max.y - box.min.y) : v.h;
-  const minY = validBox ? box.min.y : 0;
-  const rearZ = validBox ? box.max.z : v.l * 0.5;
-  const tailY = minY + carH * 0.52;
-  const revY = minY + carH * 0.49;
+  // Same measured lamp table the main game uses (TAIL_AT), so the glow sits exactly on each car's real lenses
+  const T = TAIL_AT[v.type] || { y: 0.82, x: v.w * 0.36 };
+  const rearZ = v.l * 0.5 + 0.03;
 
-  // Keep only subtle rear asphalt light spill (no floating sprites that mismatch real 3D car tail lights)
+  const glowTex = getLightGlowTex();
+  const makeGlowSprite = (color, sx, sy, opacity) => {
+    const mat = new THREE.SpriteMaterial({
+      map: glowTex, color, transparent: true, opacity,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.scale.set(sx, sy, 1);
+    sp.layers.set(2);
+    return sp;
+  };
+
+  for (const s of [-1, 1]) {
+    // Brake: hot red core + soft halo on the tail lens
+    const bx = s * T.x;
+    const bCore = makeGlowSprite(0xff2a2a, 0.24, 0.13, 0.14);
+    bCore.position.set(bx, T.y, rearZ);
+    const bHalo = makeGlowSprite(0xff1a1a, 0.55, 0.3, 0.06);
+    bHalo.position.set(bx, T.y, rearZ + 0.01);
+    v.model.add(bCore, bHalo);
+    brakeLights.push({ core: bCore, halo: bHalo });
+
+    // Reverse: warm-white lamp just inboard of the brake lens (visible only in R)
+    const rx = s * T.x * 0.5;
+    const rCore = makeGlowSprite(0xfff6e5, 0.16, 0.1, 0);
+    rCore.position.set(rx, T.y - 0.08, rearZ);
+    rCore.visible = false;
+    const rHalo = makeGlowSprite(0xfff0d4, 0.4, 0.24, 0);
+    rHalo.position.set(rx, T.y - 0.08, rearZ + 0.01);
+    rHalo.visible = false;
+    v.model.add(rCore, rHalo);
+    reverseLights.push({ core: rCore, halo: rHalo });
+  }
+
+  // Soft asphalt light spill behind the rear bumper
   brakeSpillLight = new THREE.PointLight(0xff1a1a, 0, 4.5, 2);
-  brakeSpillLight.position.set(0, minY + carH * 0.42, rearZ + 0.35);
+  brakeSpillLight.position.set(0, T.y - 0.1, rearZ + 0.35);
   brakeSpillLight.layers.set(2);
   v.model.add(brakeSpillLight);
 
   reverseSpillLight = new THREE.PointLight(0xfff6e5, 0, 5.0, 2);
-  reverseSpillLight.position.set(0, minY + carH * 0.40, rearZ + 0.45);
+  reverseSpillLight.position.set(0, T.y - 0.2, rearZ + 0.45);
   reverseSpillLight.layers.set(2);
   v.model.add(reverseSpillLight);
 }

@@ -1150,45 +1150,7 @@ function attachCarLights(v) {
   const tailY = minY + carH * 0.52;
   const revY = minY + carH * 0.49;
 
-  const glowTex = getLightGlowTex();
-  const makeGlowSprite = (color, sx, sy, opacity) => {
-    const mat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color,
-      transparent: true,
-      opacity,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const sp = new THREE.Sprite(mat);
-    sp.scale.set(sx, sy, 1);
-    sp.layers.set(2);
-    return sp;
-  };
-
-  for (const s of [-1, 1]) {
-    // Brake light: hot inner core + soft outer bloom halo
-    const bx = s * halfW * 0.72;
-    const bCore = makeGlowSprite(0xff2a2a, 0.26, 0.14, 0.14);
-    bCore.position.set(bx, tailY, rearZ + 0.01);
-    const bHalo = makeGlowSprite(0xff1a1a, 0.62, 0.34, 0.06);
-    bHalo.position.set(bx, tailY, rearZ + 0.02);
-    v.model.add(bCore, bHalo);
-    brakeLights.push({ core: bCore, halo: bHalo });
-
-    // Reverse light: crisp warm-white core + soft halo (invisible when not in R)
-    const rx = s * halfW * 0.48;
-    const rCore = makeGlowSprite(0xfff6e5, 0.18, 0.11, 0);
-    rCore.position.set(rx, revY, rearZ + 0.01);
-    rCore.visible = false;
-    const rHalo = makeGlowSprite(0xfff0d4, 0.44, 0.28, 0);
-    rHalo.position.set(rx, revY, rearZ + 0.02);
-    rHalo.visible = false;
-    v.model.add(rCore, rHalo);
-    reverseLights.push({ core: rCore, halo: rHalo });
-  }
-
-  // Subtle asphalt light spill behind the rear bumper
+  // Keep only subtle rear asphalt light spill (no floating sprites that mismatch real 3D car tail lights)
   brakeSpillLight = new THREE.PointLight(0xff1a1a, 0, 4.5, 2);
   brakeSpillLight.position.set(0, minY + carH * 0.42, rearZ + 0.35);
   brakeSpillLight.layers.set(2);
@@ -2289,17 +2251,9 @@ function stepPhysics(dt) {
     const torque = spec.accel * (1.15 - 0.55 * ratio);
     car.speed += dir * torque * dt;
     car.speed = THREE.MathUtils.clamp(car.speed, -maxV, maxV);
-  } else if (dir !== 0) {
-    // Gentle automatic creep (~4.5 km/h) when off the brake, or coasting resistance if faster
-    const creep = dir * 1.25;
-    if (Math.abs(car.speed) > Math.abs(creep) && Math.sign(car.speed) === dir) {
-      car.speed += (creep - car.speed) * Math.min(1, 2.4 * dt);
-    } else {
-      car.speed += (creep - car.speed) * Math.min(1, 1.8 * dt);
-    }
   } else {
-    // Neutral rolling resistance
-    car.speed *= Math.max(0, 1 - 2.0 * dt);
+    // Natural rolling resistance (car only moves when you press gas)
+    car.speed *= Math.max(0, 1 - 2.4 * dt);
     if (Math.abs(car.speed) < 0.03) car.speed = 0;
   }
 

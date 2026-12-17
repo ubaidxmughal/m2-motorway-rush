@@ -690,21 +690,21 @@ function fitProp(scene, opts) {
 function makeFallbackCone() {
   const g = new THREE.Group();
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(0.36, 0.04, 0.36),
+    new THREE.BoxGeometry(0.38, 0.045, 0.38),
     new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.8 })
   );
-  base.position.y = 0.02;
+  base.position.y = 0.0225;
   const cone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.15, 0.7, 14),
+    new THREE.ConeGeometry(0.16, 0.88, 14),
     new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 })
   );
-  cone.position.y = 0.38;
+  cone.position.y = 0.48;
   cone.castShadow = true;
   const stripe = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.07, 0.1, 0.12, 12),
+    new THREE.CylinderGeometry(0.075, 0.105, 0.14, 12),
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
   );
-  stripe.position.y = 0.42;
+  stripe.position.y = 0.56;
   g.add(base, cone, stripe);
   return g;
 }
@@ -725,8 +725,8 @@ async function loadTrackProps() {
     loader.loadAsync('/models/places/jersey_barrier.glb').catch(() => null),
   ]);
   if (cone) {
-    coneTemplate = fitProp(cone.scene, { h: 0.75 });
-    coneRadius = THREE.MathUtils.clamp(coneTemplate.userData.radius || 0.16, 0.11, 0.2);
+    coneTemplate = fitProp(cone.scene, { h: 0.90 });
+    coneRadius = THREE.MathUtils.clamp(coneTemplate.userData.radius || 0.18, 0.14, 0.22);
   }
   if (bar) barrierTemplate = fitProp(bar.scene, { len: 2.45, alongX: true });
   if (!running) buildTrack();

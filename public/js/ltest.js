@@ -574,7 +574,7 @@ function buildEnvironment() {
     new THREE.CylinderGeometry(0.06, 0.08, 8.5, 12),
     new THREE.MeshStandardMaterial({ color: 0xd9dee3, metalness: 0.7, roughness: 0.3 })
   );
-  pole.position.set(-11.2, 4.25, -8.6);
+  pole.position.set(11.2, 4.25, -8.6);
   pole.castShadow = true;
   scene.add(pole);
 
@@ -582,7 +582,7 @@ function buildEnvironment() {
     new THREE.PlaneGeometry(2.6, 1.65, 12, 6),
     new THREE.MeshStandardMaterial({ map: makeFlagTex(), side: THREE.DoubleSide, roughness: 0.6 })
   );
-  flagMesh.position.set(-9.9, 7.6, -8.6);
+  flagMesh.position.set(9.9, 7.6, -8.6);
   scene.add(flagMesh);
 
   // Real Pakistani trees around perimeter (reuses instanced species from trees.js)

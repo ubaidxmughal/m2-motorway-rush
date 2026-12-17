@@ -168,6 +168,21 @@ export function initMenu({ garage, profile, S, screen, showMenu, showLobby, onSh
     for (const { cv, r } of Object.values(routeCards)) {
       const g = cv.getContext('2d'), W = cv.width, H = cv.height, MH = 78;
       g.clearRect(0, 0, W, H);
+      if (r.ring) {
+        // Stylized Lahore Ring Road (L-20) loop map
+        g.strokeStyle = '#18d06a';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.ellipse(W / 2, MH / 2 + 4, 54, 28, -0.18, 0, Math.PI * 2);
+        g.stroke();
+        g.fillStyle = '#f5c542';
+        g.beginPath(); g.arc(W / 2 - 52, MH / 2 + 12, 4.5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.75)';
+        g.font = 'bold 11px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.fillText('L-20 LOOP · LAHORE', W / 2, MH / 2 + 8);
+        continue;
+      }
       const sc = Math.min((W - 24) / (x1 - x0), (MH - 16) / (y1 - y0));
       const ox = (W - (x1 - x0) * sc) / 2, oy = 8;
       const pt = (i) => [ox + (lon[i] * kx - x0) * sc, oy + (y1 - lat[i]) * sc];

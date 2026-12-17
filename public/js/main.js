@@ -1,7 +1,7 @@
 // M2 Motorway Rush — game orchestration: modes, race loop, collisions, scoring, camera, HUD, network.
 import * as THREE from 'three';
 import { film, shot, ease, setAvoid } from './cine.js'; // [cine]
-import { LANE_X, SHOULDER_X, PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, clamp, kmToZ, zToKm, curveAt, roadBend, limitFor } from './config.js';
+import { LANE_X, SHOULDER_X, PLACES, RING_PLACES, SERVICE, ROUTES, WEATHER, PLAYER_VEHICLES, PRE_TIME, clamp, kmToZ, zToKm, curveAt, roadBend, limitFor } from './config.js';
 import { loadRoadProfile } from '../assets/road/roadProfile.js'; // [road]
 import { ROAD_BEND } from './road.js'; // [road]
 import { curveU, PU, setRoadElevation, updateElevCam, elevSlope } from './bend.js'; // [elev]
@@ -484,6 +484,7 @@ function beginRace(race, wrecks, spectate) {
   setWeather(race.weather);
   world.setRoute(S.route.from, S.route.to);
   setDragStrip(drag);
+  setRingRoad(!drag && !!S.route.ring);
   traffic.configure({ seed: race.seed, density: drag ? 'none' : race.traffic, fromKm: S.route.from, toKm: S.route.to });
   for (const w of wrecks || []) traffic.addWreck(w);
   S.inRace = !spectate && race.participants.includes(S.myId);
@@ -546,10 +547,44 @@ function setDragStrip(on) {
   }
 }
 
+// Lahore Ring Road (L-20): sweeping urban ring-road curves & flat Lahore plains with gentle interchange flyovers.
+let ringRoadOn = false;
+function setRingRoad(on) {
+  const rp = world.road;
+  if (!rp || ringRoadOn === on) return;
+  ringRoadOn = on;
+  if (on) {
+    // Sweeping clockwise loop bends around Lahore (Babu Sabu -> Mehmood Booti -> Airport -> DHA -> Gajjumatta -> Adda Plot -> Thokar)
+    roadBend.fn = (km) => {
+      const a = (km / 85) * Math.PI * 2;
+      const bend = 0.00018 + Math.sin(a * 3) * 0.00016 + Math.cos(a * 5 + 0.7) * 0.00012;
+      return [bend, 0];
+    };
+    const n = rp.data.elev.length;
+    const flat = new Float32Array(n);
+    const stepKm = rp.data.stepM / 1000;
+    for (let i = 0; i < n; i++) {
+      const km = i * stepKm;
+      // Gentle flyover humps near major interchanges (~3-4m)
+      let y = 0;
+      for (const q of RING_PLACES) {
+        const d = Math.abs(km - q.km);
+        if (d < 0.35) y = Math.max(y, 3.8 * Math.cos((d / 0.35) * Math.PI * 0.5));
+      }
+      flat[i] = y;
+    }
+    setRoadElevation(flat, stepKm * 100);
+  } else if (!dragStrip) {
+    roadBend.fn = (km) => [rp.bendAt(km, ROAD_BEND.h, 0)[0], 0];
+    setRoadElevation(Float32Array.from(rp.data.elev), (rp.data.stepM / 1000) * 100);
+  }
+}
+
 function cleanupRace() {
   $('btn-restart')?.classList.add('hidden');
   police.end(); // [police]
   setDragStrip(false);
+  setRingRoad(false);
   fuel.end(); // [rest]
   rest.reset(); // [rest]
   if (S.player && !S.player.isHorse) { // [damage] bodywork carries over to the next race until repaired in the garage
@@ -1773,10 +1808,11 @@ function updateHud(p, raceT) {
   hud.progFill.style.width = (frac * 100).toFixed(2) + '%';
 
   const km = zToKm(z);
+  const places = S.route?.ring ? RING_PLACES : [...PLACES, ...SERVICE];
   let next = null;
-  for (const q of [...PLACES, ...SERVICE]) if (q.km > km + 0.05 && q.km <= S.route.to + 0.6 && (!next || q.km < next.km)) next = q;
+  for (const q of places) if (q.km > km + 0.05 && q.km <= S.route.to + 0.6 && (!next || q.km < next.km)) next = q;
   hud.set('km', hud.progKm, `KM ${Math.max(0, km).toFixed(1)}` + (next ? `  ·  ${next.name.split(' — ')[0]} in ${(next.km - km).toFixed(1)} km` : ''));
-  for (const q of [...PLACES, ...SERVICE]) {
+  for (const q of places) {
     if (Math.abs(q.km - km) < 0.6 && S.lastPlace !== q.name) {
       S.lastPlace = q.name;
       hud.banner(q.type === 'ic' && !q.name.includes('Interchange') ? `${q.name} Interchange` : q.name, q.ur);

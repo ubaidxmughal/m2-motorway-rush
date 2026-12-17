@@ -97,10 +97,32 @@ export function limitFor(km, heavy, base = 120) {
 // [road] Motorway Police posts on the northbound verge (208.9 = the real Salt Range check point); clear of ramps & bridges
 export const POLICE_POSTS = [45, 112, 175, 208.9, 268, 320];
 
+// [road] Lahore Ring Road (L-20) — 85 km full loop around Lahore with real interchanges
+export const RING_PLACES = [
+  { km: 0.5, name: 'Babu Sabu', ur: 'بابو صابو', type: 'ic' },
+  { km: 5.2, name: 'Niazi Interchange', ur: 'نیازی انٹرچینج', type: 'ic' },
+  { km: 10.8, name: 'Shahdara / Ravi', ur: 'شاہدرہ / راوی', type: 'ic' },
+  { km: 16.4, name: 'Mehmood Booti', ur: 'محمود بوٹی', type: 'ic' },
+  { km: 21.0, name: 'Quaid-e-Azam Interchange', ur: 'قائداعظم انٹرچینج', type: 'ic' },
+  { km: 26.5, name: 'Harbanspura', ur: 'ہربنس پورہ', type: 'ic' },
+  { km: 31.8, name: 'Allama Iqbal Airport', ur: 'علامہ اقبال ایئرپورٹ', type: 'ic' },
+  { km: 36.4, name: 'DHA Phase 6 / Nawaz Sharif', ur: 'ڈی ایچ اے فیز 6', type: 'ic' },
+  { km: 41.5, name: 'Askari 11 / Sui Gas', ur: 'عسکری 11', type: 'ic' },
+  { km: 46.2, name: 'Ghazi Road / Kamahan', ur: 'غازی روڈ', type: 'ic' },
+  { km: 51.0, name: 'Gajjumatta / Ferozepur Rd', ur: 'گجومتہ / فیروزپور روڈ', type: 'ic' },
+  { km: 57.4, name: 'Halloki Interchange', ur: 'ہلوکی انٹرچینج', type: 'ic' },
+  { km: 63.2, name: 'Lake City / Raiwind Rd', ur: 'لیک سٹی / رائیونڈ روڈ', type: 'ic' },
+  { km: 69.5, name: 'Adda Plot', ur: 'اڈا پلاٹ', type: 'ic' },
+  { km: 75.8, name: 'Bahria Town / Multan Rd', ur: 'بحریہ ٹاؤن / ملتان روڈ', type: 'ic' },
+  { km: 81.2, name: 'Thokar Niaz Baig', ur: 'ٹھوکر نیاز بیگ', type: 'ic' },
+  { km: 85.5, name: 'Babu Sabu Finish', ur: 'بابو صابو', type: 'ic' },
+];
+
 // [road] route ends come from the places above (real km)
 const placeKm = (name) => PLACES.find((p) => p.name === name).km;
 export const ROUTES = {
   sprint: { name: 'Sprint: Lahore → Sheikhupura', from: 0.4, to: placeKm('Sheikhupura'), mins: '~1.5 min' },
+  ringroad: { name: 'Lahore Ring Road (L-20): Full Loop', from: 0.5, to: 85.5, mins: '~3.5 min', ring: true },
   half: { name: 'Lahore → Bhera', from: 0.4, to: placeKm('Bhera'), mins: '~6 min' },
   salt: { name: 'Salt Range: Lilla → Balkasar', from: placeKm('Lilla') + 1, to: placeKm('Balkasar'), mins: '~2 min' },
   rest: { name: 'Service Area: Sukheki park & food court', from: 78.4, to: placeKm('Bhera'), mins: '~4 min' },

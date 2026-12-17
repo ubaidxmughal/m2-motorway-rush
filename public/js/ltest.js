@@ -2628,21 +2628,26 @@ function updateCamera(dt) {
   const locked = mode === 'cabin' || mode === 'hood';
 
   if (mode === 'cabin') {
-    // Right-hand drive seat, eye behind the wheel, looking straight down the lane with 70%+ open windshield.
+    // Right-hand drive seat: wide real-window FOV, clear view over the hood, and natural head-turn into corners
+    if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
     const e = driverEye();
-    camGoal.copy(carPoint(e.x, e.y, e.z));
-    camTarget.copy(carPoint(e.x, e.y - 0.55, e.z - 10));
-  } else if (mode === 'chase') {
-    const back = car.gear === 'R' ? -8.2 : 7.6;
-    const lift = car.gear === 'R' ? 2.5 : 2.7;
-    camGoal.set(car.x - fx * back, lift, car.z - fz * back);
-    camTarget.set(car.x + fx * (car.gear === 'R' ? -3.5 : 4.2), 0.85, car.z + fz * (car.gear === 'R' ? -3.5 : 4.2));
-  } else if (mode === 'hood') {
-    camGoal.copy(carPoint(0, 1.05, -car.l * 0.42));
-    camTarget.copy(carPoint(0, 0.85, -car.l * 0.42 - 12));
+    const lookX = -car.steer * 2.6; // gently look into the turn like a real driver
+    camGoal.copy(carPoint(e.x, e.y + 0.06, e.z - 0.08));
+    camTarget.copy(carPoint(e.x + lookX, e.y - 0.48, e.z - 10));
   } else {
-    camGoal.set(car.x, 24, car.z + 1.5);
-    camTarget.set(car.x, 0, car.z - 1.5);
+    if (camera.fov !== 58) { camera.fov = 58; camera.updateProjectionMatrix(); }
+    if (mode === 'chase') {
+      const back = car.gear === 'R' ? -8.2 : 7.6;
+      const lift = car.gear === 'R' ? 2.5 : 2.7;
+      camGoal.set(car.x - fx * back, lift, car.z - fz * back);
+      camTarget.set(car.x + fx * (car.gear === 'R' ? -3.5 : 4.2), 0.85, car.z + fz * (car.gear === 'R' ? -3.5 : 4.2));
+    } else if (mode === 'hood') {
+      camGoal.copy(carPoint(0, 1.05, -car.l * 0.42));
+      camTarget.copy(carPoint(0, 0.85, -car.l * 0.42 - 12));
+    } else {
+      camGoal.set(car.x, 24, car.z + 1.5);
+      camTarget.set(car.x, 0, car.z - 1.5);
+    }
   }
 
   const lerp = locked ? 1 : 1 - Math.exp(-8 * dt);

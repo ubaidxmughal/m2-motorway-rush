@@ -96,11 +96,11 @@ export class Remotes {
       }
       let s;
       if (c) {
-        const f = (t - a[0]) / (c[0] - a[0]);
+        const f = Math.max(0, Math.min(1, (t - a[0]) / Math.max(1, c[0] - a[0])));
         s = a.map((v, k) => (k === 8 ? a[8] : v + (c[k] - v) * f));
       } else {
         s = a.slice();
-        const ex = Math.min(0.5, Math.max(0, (t - a[0]) / 1000));
+        const ex = Math.min(0.25, Math.max(0, (t - a[0]) / 1000));
         if (!(a[8] & 1)) s[3] -= a[7] * ex;
       }
       const flags = s[8];

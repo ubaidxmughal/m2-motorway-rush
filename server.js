@@ -404,6 +404,7 @@ function handle(p, m) {
     case 'st': {
       if (!room || !p.inRace || !Array.isArray(m.s) || m.s.length > 16) return;
       p.state = m.s.map((v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : 0));
+      p.state[0] = Date.now(); // authoritative server timestamp so all clients interpolate smoothly on one clock
       return;
     }
 

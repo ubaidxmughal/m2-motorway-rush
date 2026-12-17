@@ -495,11 +495,11 @@ function beginRace(race, wrecks, spectate) {
   S.finishedIds = new Map();
   if (S.inRace) {
     const idx = race.participants.indexOf(S.myId);
-    const xs = [LANE_X[2], LANE_X[1], LANE_X[0], -15.2];
+    const xs = drag ? [LANE_X[1], LANE_X[2], LANE_X[0], -15.2] : [LANE_X[2], LANE_X[1], LANE_X[0], -15.2];
     S.player = new Player(scene, profile.vehicle, profile.color, Tune.tuneOf(profile));
     fx.parkSpot(false); // [render] the player's headlight replaces the stand-in light (keeps the light count constant)
     setPlate(S.player.view, profile.plate); // [plates]
-    S.player.reset(xs[idx % 4], S.startZ + 7 + Math.floor(idx / 4) * 11);
+    S.player.reset(xs[idx % 4], drag ? S.startZ + 4 : S.startZ + 7 + Math.floor(idx / 4) * 11);
     S.player.spot.intensity = SPOT[S.weather] * (S.player.isHorse ? 0.1 : 1); // [horse] fill, not a headlight [integrate] 0.1 of the beam value
     if (!S.player.isHorse) dmgfx.setPlayer(S.player, loadSavedDamage(profile, profile.vehicle)); // [damage] carried-over bodywork
     else { dmgfx.player = null; S.damage = 0; S.player.dmg = 0; } // [damage] [horse] no bodywork damage on the horse
@@ -656,7 +656,7 @@ function frame(now) {
 const mirror = { on: localStorage.getItem('m2-mirror') !== '0', cam: new THREE.PerspectiveCamera(32, 3.4, 0.5, 320), el: null, rt: null, q: null, qc: null, n: 0 };
 function rearMirror() {
   const p = S.player;
-  const show = mirror.on && p && !p.isBike && !p.isHorse && !p.crashed && !S.spec && S.camMode !== CAM_COCKPIT && !police.pull && !document.body.classList.contains('cine-on') && !rest.open && !!S.race;
+  const show = mirror.on && p && !p.isBike && !p.isHorse && !p.crashed && !S.spec && S.camMode !== CAM_COCKPIT && !police.pull && !document.body.classList.contains('cine-on') && !rest.open && !!S.race && S.race.mode !== 'drag';
   if (!mirror.el) {
     mirror.el = document.createElement('div');
     mirror.el.id = 'rear-mirror';

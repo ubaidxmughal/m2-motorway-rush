@@ -466,7 +466,7 @@ function beginRace(race, wrecks, spectate) {
   S.race = race;
   if (!spectate) sound.engineStart?.(); // [audio] starter motor sample, then the engine takes over
   const drag = race.mode === 'drag';
-  S.route = drag ? { name: 'Drag Strip · 1.6 km', from: 0, to: 1.6 } : (ROUTES[race.route] || ROUTES.full);
+  S.route = drag ? { name: 'Drag Strip · 3.5 km', from: 0, to: 3.5 } : (ROUTES[race.route] || ROUTES.full);
   S.startZ = kmToZ(S.route.from);
   S.endZ = kmToZ(S.route.to);
   S.epoch = race.startAt - PRE_TIME * 1000;
@@ -869,17 +869,22 @@ function updateDragRace(p, dt, raceT) {
   const top = p.spec.top || 55;
   const gMin = DRAG_CAPS[DRAG.gear - 1] * top;
   const gMax = DRAG_CAPS[DRAG.gear] * top;
+  // Realistic taller-gear drag: higher gears pull longer so 3rd/4th/5th/6th don't fly past in 1 second
+  if (raceT >= 0 && DRAG.gear >= 3 && S.inp?.throttle) {
+    const gearDrag = (DRAG.gear - 2) * 0.62;
+    p.speed = Math.max(gMin * 0.8, p.speed - gearDrag * dt * 2.2);
+  }
   // Cap speed at current gear's redline until the driver shifts up
   if (raceT >= 0 && DRAG.gear < 6 && p.speed > gMax) {
     p.speed = gMax;
   }
-  // Compute RPM inside the current gear band
+  // Compute RPM inside the current gear band (smooth needle so shifts are readable & skill-based)
   if (raceT < 0) {
-    DRAG.rpm = S.inp?.throttle ? Math.min(0.86, DRAG.rpm + dt * 1.4) : Math.max(0.15, DRAG.rpm - dt * 1.2);
+    DRAG.rpm = S.inp?.throttle ? Math.min(0.86, DRAG.rpm + dt * 1.1) : Math.max(0.15, DRAG.rpm - dt * 1.1);
   } else {
     const band = Math.max(4, gMax - gMin);
     const targetRpm = Math.max(0.18, Math.min(1, (p.speed - gMin * 0.72) / (band * 1.08)));
-    DRAG.rpm += (targetRpm - DRAG.rpm) * Math.min(1, dt * 12);
+    DRAG.rpm += (targetRpm - DRAG.rpm) * Math.min(1, dt * 6);
     // Auto downshift if driver slows way down
     if (DRAG.gear > 1 && p.speed < gMin * 0.55) DRAG.gear--;
   }

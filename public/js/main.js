@@ -465,13 +465,13 @@ function beginRace(race, wrecks, spectate) {
   removePreview();
   S.race = race;
   if (!spectate) sound.engineStart?.(); // [audio] starter motor sample, then the engine takes over
-  S.route = ROUTES[race.route] || ROUTES.full;
+  const drag = race.mode === 'drag';
+  S.route = drag ? { name: 'Drag Strip · 1.6 km', from: 0, to: 1.6 } : (ROUTES[race.route] || ROUTES.full);
   S.startZ = kmToZ(S.route.from);
   S.endZ = kmToZ(S.route.to);
   S.epoch = race.startAt - PRE_TIME * 1000;
   setWeather(race.weather);
   world.setRoute(S.route.from, S.route.to);
-  const drag = race.mode === 'drag';
   setDragStrip(drag);
   traffic.configure({ seed: race.seed, density: drag ? 'none' : race.traffic, fromKm: S.route.from, toKm: S.route.to });
   for (const w of wrecks || []) traffic.addWreck(w);
@@ -497,7 +497,8 @@ function beginRace(race, wrecks, spectate) {
     S.player.freeZone = (z) => rest.freeZone(z); // [free] real steering + reverse inside service areas
     S.player.slopeAt = elevSlope; // [elev] gravity on real grades
     S.player.onPave = (x, z) => rest.onPave(x, z); // [free]
-    fuel.begin(profile.vehicle, S.route, Tune.stageOf(Tune.tuneOf(profile))); // [rest]
+    if (!drag) fuel.begin(profile.vehicle, S.route, Tune.stageOf(Tune.tuneOf(profile))); // [rest] no fuel/rest stops in drag
+    else fuel.end();
   } else fuel.end(); // [rest]
   rest.reset(); // [rest]
   if (S.lobby) remotes.sync(S.lobby.players, race.participants, S.myId);

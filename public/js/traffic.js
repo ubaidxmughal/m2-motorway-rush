@@ -706,7 +706,7 @@ export class Traffic {
       }
     }
     this._oncoming(t, zMin, zMax);
-    this._carts(t, pMin, pMax, focusZ);
+    if (this.sim.dens > 0) this._carts(t, pMin, pMax, focusZ); // no donkey carts on empty drag strip
     this._dogs(t, pMin, pMax, focusZ);
     this._wrecks(t, focusZ);
   }

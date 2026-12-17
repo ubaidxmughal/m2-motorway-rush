@@ -797,13 +797,33 @@ function dragShiftUp() {
   DRAG.rpm = 0.34;
 }
 
+// Downshift (Q): a low-rpm "torque" downshift recovers a little speed; a downshift at high rpm just costs speed
+function dragShiftDown() {
+  const p = S.player;
+  if (!p || p.crashed || !S.race || S.race.mode !== 'drag') return;
+  if (DRAG.gear <= 1) return;
+  DRAG.gear--;
+  if (DRAG.rpm < 0.35) {
+    p.speed += 0.8;
+    DRAG.msg = 'TORQUE DOWNSHIFT — GOOD RECOVERY';
+    hud.popup('TORQUE DOWNSHIFT', 'good');
+  } else {
+    p.speed = Math.max(0, p.speed - 3);
+    DRAG.msg = 'BAD DOWNSHIFT — SPEED LOST!';
+    hud.popup('BAD DOWNSHIFT', 'bad');
+  }
+  DRAG.msgT = 1.2;
+  DRAG.rpm = 0.5;
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (e.code === 'KeyE' && S.race?.mode === 'drag' && S.player && !S.player.crashed) {
-    dragShiftUp();
-  }
+  if (S.race?.mode !== 'drag' || !S.player || S.player.crashed) return;
+  if (e.code === 'KeyE') dragShiftUp();
+  else if (e.code === 'KeyQ') dragShiftDown();
 });
 document.getElementById('drag-shift-btn')?.addEventListener('click', dragShiftUp);
+document.getElementById('drag-down-btn')?.addEventListener('click', dragShiftDown);
 
 function updateDragRace(p, dt, raceT) {
   const el = document.getElementById('drag-hud');

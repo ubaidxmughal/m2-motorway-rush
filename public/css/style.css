@@ -586,9 +586,11 @@ a.gm-item { text-decoration: none; }
   position: absolute; left: 0%; top: -2px; bottom: -2px; width: 6px; border-radius: 3px;
   background: #fff; box-shadow: 0 0 10px #fff; transform: translateX(-50%);
 }
-#drag-shift-btn {
-  width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; font-weight: 900; font-size: 13px;
+.drag-btns { display: flex; gap: 8px; }
+#drag-shift-btn, #drag-down-btn {
+  flex: 1; padding: 8px 10px; border: 0; border-radius: 10px; font-weight: 900; font-size: 13px;
   letter-spacing: 0.8px; cursor: pointer; color: #052012;
-  background: linear-gradient(135deg, #4ade80, #22c55e);
 }
-#drag-shift-btn:active { transform: scale(0.98); }
+#drag-shift-btn { background: linear-gradient(135deg, #4ade80, #22c55e); }
+#drag-down-btn { background: linear-gradient(135deg, #facc15, #eab308); }
+#drag-shift-btn:active, #drag-down-btn:active { transform: scale(0.98); }

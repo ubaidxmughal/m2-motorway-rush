@@ -798,6 +798,7 @@ const DRAG_CAPS = [0, 0.19, 0.35, 0.53, 0.73, 0.94, 1.15];
 function dragShiftUp() {
   const p = S.player;
   if (!p || p.crashed || !S.race || S.race.mode !== 'drag') return;
+  if (S.race.startAt == null || net.now() < S.race.startAt) return; // no shifting before GO
   if (DRAG.gear >= 6) return;
   const r = DRAG.rpm;
   const top = p.spec.top || 55;
@@ -828,10 +829,10 @@ function dragShiftUp() {
     hud.popup('OVER-REV!', 'bad');
     sound.gearShift?.('bad');
   } else {
-    p.speed = Math.max(0, p.speed - top * 0.025);
-    DRAG.msg = 'EARLY SHIFT! WAIT FOR GREEN!';
-    DRAG.msgT = 1.2;
-    hud.popup('EARLY SHIFT!', 'bad');
+    p.speed = Math.max(0, p.speed - top * 0.05);
+    DRAG.msg = 'BOGGED! SHIFTED TOO EARLY!';
+    DRAG.msgT = 1.4;
+    hud.popup('EARLY SHIFT — BOGGED!', 'bad');
     sound.gearShift?.('bad');
   }
   DRAG.rpm = 0.36;
@@ -895,6 +896,12 @@ function updateDragRace(p, dt, raceT) {
     const gearDrag = (DRAG.gear - 2) * 0.62;
     p.speed = Math.max(gMin * 0.8, p.speed - gearDrag * dt * 2.2);
   }
+  // Lugging / bogging penalty: being in too high a gear at low speed kills acceleration
+  const bogged = raceT >= 0 && DRAG.gear > 1 && p.speed < gMin * 0.92;
+  if (bogged) {
+    const lug = 1 - p.speed / Math.max(1, gMin * 0.92);
+    p.speed = Math.max(0, p.speed - (5 + DRAG.gear * 2.8) * lug * dt);
+  }
   // Cap speed at current gear's redline until the driver shifts up
   if (raceT >= 0 && DRAG.gear < 6 && p.speed > gMax) {
     p.speed = gMax;
@@ -904,15 +911,15 @@ function updateDragRace(p, dt, raceT) {
     DRAG.rpm = S.inp?.throttle ? Math.min(0.86, DRAG.rpm + dt * 1.1) : Math.max(0.15, DRAG.rpm - dt * 1.1);
   } else {
     const band = Math.max(4, gMax - gMin);
-    const targetRpm = Math.max(0.18, Math.min(1, (p.speed - gMin * 0.72) / (band * 1.08)));
+    const targetRpm = Math.max(0.12, Math.min(1, (p.speed - gMin * 0.72) / (band * 1.08)));
     DRAG.rpm += (targetRpm - DRAG.rpm) * Math.min(1, dt * 6);
-    // Auto downshift if driver slows way down
-    if (DRAG.gear > 1 && p.speed < gMin * 0.55) DRAG.gear--;
   }
   p.nitro = Math.min(1, p.nitro + dt * 0.06);
   if (DRAG.msgT > 0) {
     DRAG.msgT -= dt;
-    if (DRAG.msgT <= 0) DRAG.msg = DRAG.gear >= 6 ? 'TOP GEAR — FULL SEND!' : 'SHIFT [E] IN GREEN ZONE!';
+    if (DRAG.msgT <= 0) DRAG.msg = bogged ? 'BOGGED! DOWNSHIFT [Q]!' : DRAG.gear >= 6 ? 'TOP GEAR — FULL SEND!' : 'SHIFT [E] IN GREEN ZONE!';
+  } else if (bogged) {
+    DRAG.msg = 'BOGGED! DOWNSHIFT [Q]!';
   }
   const gEl = document.getElementById('drag-gear');
   const mEl = document.getElementById('drag-msg');

@@ -897,6 +897,30 @@ export class Sound {
     this._burst(0.14, 'bandpass', 2200, 1500, 0.22, 5);
     this._tone(1450, 0.06, 'square', 0.04, 0.02);
   }
+  gearShift(quality = 'good') {
+    if (!this.ctx) return;
+    if (quality === 'down') {
+      this._tone(105, 0.07, 'triangle', 0.26, 0, 48);
+      this._burst(0.04, 'bandpass', 1400, 700, 0.2, 2.5, 0.015);
+      return;
+    }
+    this._tone(125, 0.06, 'triangle', 0.28, 0, 52);
+    this._burst(0.035, 'bandpass', 1800, 900, 0.22, 3, 0.015);
+    if (quality === 'perfect') {
+      this._burst(0.05, 'bandpass', 650, 220, 0.24, 1.8, 0.03);
+      this._tone(880, 0.07, 'sine', 0.09, 0.02, 1180);
+    } else if (quality === 'bad') {
+      this._tone(95, 0.09, 'sawtooth', 0.14, 0.01, 70);
+    }
+  }
+  revLimiter() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t - (this._revT || 0) < 0.085) return;
+    this._revT = t;
+    this._burst(0.045, 'bandpass', 420, 160, 0.22, 1.4);
+    this._tone(140, 0.04, 'sawtooth', 0.12, 0, 95);
+  }
   hiss(vol = 1) {
     if (!this.ctx) return;
     if (this._sfx('airhiss', { vol: 0.6 * vol })) return; // [sound] recorded air release

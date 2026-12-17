@@ -578,6 +578,16 @@ a.gm-item { text-decoration: none; }
 .drag-title { color: #f5c542; font-size: 10px; }
 #drag-gear { color: #fff; font-size: 16px; }
 #drag-msg { color: #4ade80; font-size: 10px; line-height: 1.2; min-height: 24px; }
+#drag-lights { display: flex; gap: 6px; justify-content: center; padding: 2px 0; }
+#drag-lights i {
+  width: 11px; height: 11px; border-radius: 50%;
+  background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2);
+  transition: background 0.06s, box-shadow 0.06s;
+}
+#drag-lights i.amber { background: #facc15; border-color: #fde047; box-shadow: 0 0 8px #facc15; }
+#drag-lights i.green { background: #22c55e; border-color: #86efac; box-shadow: 0 0 11px #22c55e; }
+#drag-lights i.red   { background: #ef4444; border-color: #fca5a5; box-shadow: 0 0 12px #ef4444; animation: dragRedFlash 0.16s infinite alternate; }
+@keyframes dragRedFlash { from { opacity: 1; } to { opacity: 0.45; } }
 .drag-bar { position: relative; width: 26px; height: 150px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
 .drag-zone-good { position: absolute; bottom: 62%; height: 34%; left: 0; right: 0; background: rgba(250, 204, 21, 0.38); }
 .drag-zone-perf { position: absolute; bottom: 76%; height: 16%; left: 0; right: 0; background: rgba(34, 197, 94, 0.88); box-shadow: 0 0 14px #22c55e; }

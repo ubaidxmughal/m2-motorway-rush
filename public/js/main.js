@@ -795,7 +795,7 @@ function dragShiftUp() {
     DRAG.msg = 'PERFECT SHIFT! 🔥 +500';
     DRAG.msgT = 1.4;
     hud.popup('PERFECT SHIFT! 🔥', 'good');
-    sound.beep?.(true);
+    sound.gearShift?.('perfect');
   } else if ((r >= 0.62 && r < 0.76) || (r > 0.92 && r <= 0.96)) {
     p.speed = Math.min(top * 1.10, p.speed + top * 0.035 * gearScale);
     p.nitro = Math.min(1, p.nitro + 0.08);
@@ -803,16 +803,19 @@ function dragShiftUp() {
     DRAG.msg = 'GOOD SHIFT! +200';
     DRAG.msgT = 1.2;
     hud.popup('GOOD SHIFT!', 'good');
+    sound.gearShift?.('good');
   } else if (r > 0.96) {
     p.speed = Math.max(0, p.speed - top * 0.03);
     DRAG.msg = 'OVER-REV! SHIFT EARLIER!';
     DRAG.msgT = 1.2;
     hud.popup('OVER-REV!', 'bad');
+    sound.gearShift?.('bad');
   } else {
     p.speed = Math.max(0, p.speed - top * 0.025);
     DRAG.msg = 'EARLY SHIFT! WAIT FOR GREEN!';
     DRAG.msgT = 1.2;
     hud.popup('EARLY SHIFT!', 'bad');
+    sound.gearShift?.('bad');
   }
   DRAG.rpm = 0.36;
 }
@@ -823,6 +826,7 @@ function dragShiftDown() {
   if (!p || p.crashed || !S.race || S.race.mode !== 'drag') return;
   if (DRAG.gear <= 1) return;
   DRAG.gear--;
+  sound.gearShift?.('down');
   if (DRAG.rpm < 0.35) {
     p.speed += 0.8;
     DRAG.msg = 'TORQUE DOWNSHIFT — GOOD RECOVERY';
@@ -899,6 +903,17 @@ function updateDragRace(p, dt, raceT) {
   if (gEl) gEl.textContent = `GEAR ${DRAG.gear}/6`;
   if (mEl) mEl.textContent = DRAG.msg;
   if (nEl) nEl.style.bottom = `${Math.round(DRAG.rpm * 100)}%`;
+  const lights = document.querySelectorAll('#drag-lights i');
+  if (lights.length) {
+    const r = DRAG.rpm;
+    const red = r > 0.92;
+    const green = !red && r >= 0.76;
+    const thr = [0.30, 0.45, 0.58, 0.68, 0.75];
+    lights.forEach((dot, i) => {
+      dot.className = red ? 'red' : green ? 'green' : r >= thr[i] ? 'amber' : '';
+    });
+  }
+  if (raceT >= 0 && DRAG.rpm >= 0.94 && S.inp?.throttle) sound.revLimiter?.();
 }
 
 function countdown(raceT) {

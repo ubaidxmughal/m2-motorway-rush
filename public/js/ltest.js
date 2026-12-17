@@ -1142,7 +1142,10 @@ function attachCarLights(v) {
 
   // Same measured lamp table the main game uses (TAIL_AT), so the glow sits exactly on each car's real lenses
   const T = TAIL_AT[v.type] || { y: 0.82, x: v.w * 0.36 };
-  const rearZ = v.l * 0.5 + 0.03;
+  // Rear of the REAL 3D body (root is still at origin here), pushed just outside the lens so the glow is never hidden inside the bumper
+  v.model.updateWorldMatrix(true, true);
+  const body = new THREE.Box3().setFromObject(v.model);
+  const rearZ = (!body.isEmpty() && isFinite(body.max.z) ? body.max.z : v.l * 0.5) + 0.06;
 
   const glowTex = getLightGlowTex();
   const makeGlowSprite = (color, sx, sy, opacity) => {
@@ -1159,9 +1162,9 @@ function attachCarLights(v) {
   for (const s of [-1, 1]) {
     // Brake: hot red core + soft halo on the tail lens
     const bx = s * T.x;
-    const bCore = makeGlowSprite(0xff2a2a, 0.24, 0.13, 0.14);
+    const bCore = makeGlowSprite(0xff2a2a, 0.24, 0.13, 0.5);
     bCore.position.set(bx, T.y, rearZ);
-    const bHalo = makeGlowSprite(0xff1a1a, 0.55, 0.3, 0.06);
+    const bHalo = makeGlowSprite(0xff1a1a, 0.55, 0.3, 0.18);
     bHalo.position.set(bx, T.y, rearZ + 0.01);
     v.model.add(bCore, bHalo);
     brakeLights.push({ core: bCore, halo: bHalo });
@@ -2311,8 +2314,8 @@ function stepPhysics(dt) {
     brakeGlowLevel = THREE.MathUtils.lerp(brakeGlowLevel, braking ? 1 : 0, Math.min(1, 14 * dt));
     reverseGlowLevel = THREE.MathUtils.lerp(reverseGlowLevel, reversing ? 1 : 0, Math.min(1, 14 * dt));
     for (const b of brakeLights) {
-      b.core.material.opacity = 0.14 + brakeGlowLevel * 0.81;
-      b.halo.material.opacity = 0.06 + brakeGlowLevel * 0.56;
+      b.core.material.opacity = 0.5 + brakeGlowLevel * 0.5;
+      b.halo.material.opacity = 0.18 + brakeGlowLevel * 0.62;
     }
     if (brakeSpillLight) brakeSpillLight.intensity = brakeGlowLevel * 1.4;
     const revVisible = reverseGlowLevel > 0.01;

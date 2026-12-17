@@ -184,10 +184,28 @@ function lobbyMsg(room) {
   };
 }
 
+function launchCountdown(room) {
+  if (!room.race || room.race.startAt != null) return;
+  clearTimeout(room.readyTimer);
+  room.readyTimer = null;
+  const startAt = Date.now() + 4000;
+  room.race.startAt = startAt;
+  room.phase = 'countdown';
+  broadcast(room, { t: 'race_go', startAt, serverNow: Date.now() });
+  setTimeout(() => {
+    if (room.phase === 'countdown' && room.race && room.race.startAt === startAt) room.phase = 'racing';
+  }, 4000);
+}
+
 function startRace(room) {
   room.phase = 'countdown';
   room.wrecks = [];
-  const startAt = Date.now() + COUNTDOWN_MS;
+  clearTimeout(room.readyTimer);
+  room.readyTimer = null;
+  const participants = [...room.players.keys()].sort((a, b) => a - b);
+  const waitGrid = participants.length > 1;
+  const startAt = waitGrid ? null : Date.now() + COUNTDOWN_MS;
+  room.readyIds = new Set();
   room.race = {
     seed: (Math.random() * 1e9) | 0,
     route: room.settings.route,
@@ -195,7 +213,7 @@ function startRace(room) {
     traffic: room.settings.traffic,
     mode: room.settings.mode || 'race',
     startAt,
-    participants: [...room.players.keys()].sort((a, b) => a - b),
+    participants,
   };
   for (const p of room.players.values()) {
     p.inRace = true;
@@ -208,9 +226,14 @@ function startRace(room) {
   room.endTimer = null;
   broadcast(room, { t: 'race', race: room.race });
   broadcast(room, lobbyMsg(room));
-  setTimeout(() => {
-    if (room.phase === 'countdown' && room.race && room.race.startAt === startAt) room.phase = 'racing';
-  }, COUNTDOWN_MS);
+  if (waitGrid) {
+    // Wait until every player is spawned on the starting grid (safety timeout 6s)
+    room.readyTimer = setTimeout(() => launchCountdown(room), 6000);
+  } else {
+    setTimeout(() => {
+      if (room.phase === 'countdown' && room.race && room.race.startAt === startAt) room.phase = 'racing';
+    }, COUNTDOWN_MS);
+  }
 }
 
 function checkRaceEnd(room) {
@@ -365,6 +388,18 @@ function handle(p, m) {
       if (!room || room.hostId !== p.id) return;
       if (room.phase === 'countdown' || room.phase === 'racing') return;
       return startRace(room);
+
+    case 'restart':
+      if (!room || room.hostId !== p.id) return;
+      return startRace(room);
+
+    case 'grid_ready':
+      if (!room || !room.race || room.race.startAt != null) return;
+      if (room.readyIds) {
+        room.readyIds.add(p.id);
+        if (room.race.participants.every((id) => room.readyIds.has(id))) launchCountdown(room);
+      }
+      return;
 
     case 'st': {
       if (!room || !p.inRace || !Array.isArray(m.s) || m.s.length > 16) return;

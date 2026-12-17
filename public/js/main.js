@@ -335,6 +335,10 @@ $('btn-res-close').onclick = () => {
 };
 $('btn-resume').onclick = () => togglePause();
 $('btn-quit').onclick = () => leaveToMenu();
+$('btn-restart').onclick = () => {
+  if (!S.race) return;
+  if (net.offline || S.lobby?.hostId === S.myId) net.send({ t: 'restart' });
+};
 $('btn-cam').onclick = () => (S.camMode = nextCamMode(S.camMode)); // [cockpit] chase → first-person → hood
 $('btn-mute').onclick = toggleMute;
 $('btn-full').onclick = toggleFull;
@@ -405,6 +409,13 @@ net.on('lobby', (m) => {
   menu?.syncLobby(); // [menu2]
 });
 net.on('race', (m) => beginRace(m.race, [], false));
+net.on('race_go', (m) => {
+  if (!S.race) return;
+  S.race.startAt = m.startAt;
+  S.epoch = m.startAt - PRE_TIME * 1000;
+  S.lastBeep = null;
+  S.goShown = false;
+});
 net.on('snap', (m) => {
   if (!S.race) return;
   for (const a of m.p) if (a[0] !== S.myId) remotes.push(a);
@@ -508,11 +519,16 @@ function beginRace(race, wrecks, spectate) {
   garage.locked = true;
   hud.show(true);
   hud.setRoute(S.route);
+  $('btn-restart').classList.toggle('hidden', !(net.offline || S.lobby?.hostId === S.myId));
   $('touch').classList.toggle('hidden', !(TOUCH && S.inRace));
   if (spectate) hud.bigText('SPECTATING', 'You will join the next race', 'intro', 5);
+  else if (race.startAt == null) hud.bigText('STARTING GRID', 'Waiting for all players to line up...', 'intro', 0);
   else hud.bigText(S.route.name, drag ? 'Drag strip · straight road · no traffic' : `${WEATHER[race.weather].name} · ${race.traffic} traffic`, 'intro', 0);
   updateCamera(0.016, true);
   world.update(camera, true);
+  if (race.startAt == null && S.inRace) {
+    setTimeout(() => { if (S.race === race) net.send({ t: 'grid_ready' }); }, 350);
+  }
 }
 
 // Drag strip: dead-straight and flat (no bends, no hills). Restored to the real M-2 profile afterwards.
@@ -531,6 +547,7 @@ function setDragStrip(on) {
 }
 
 function cleanupRace() {
+  $('btn-restart')?.classList.add('hidden');
   police.end(); // [police]
   setDragStrip(false);
   fuel.end(); // [rest]
@@ -655,7 +672,7 @@ function rearMirror() {
 function updateRace(dt, rdt, scale) {
   const p = S.player;
   const nowS = net.now();
-  const raceT = (nowS - S.race.startAt) / 1000;
+  const raceT = S.race.startAt == null ? -99 : (nowS - S.race.startAt) / 1000;
   countdown(raceT);
   const [cx, cy] = curveAt(zToKm(camera.position.z));
   curveU.value.set(cx, cy);
@@ -917,6 +934,7 @@ function updateDragRace(p, dt, raceT) {
 }
 
 function countdown(raceT) {
+  if (S.race?.startAt == null) return;
   if (raceT < 0) {
     const n = Math.ceil(-raceT);
     if (n <= 3 && n !== S.lastBeep) {

@@ -118,8 +118,8 @@ export class Remotes {
       e.speed = s[7];
       e.yaw = s[4];
       const v = e.view;
-      v.root.visible = flags & 8 ? Math.floor(renderNow / 100) % 2 === 0 : true;
-      e.visible = v.root.visible;
+      v.root.visible = true;
+      e.visible = true;
       v.root.position.set(s[1], crashed ? s[2] - v.h / 2 : 0, s[3]);
       v.root.rotation.set(0, s[4], 0);
       v.pivot.rotation.set(s[5], 0, s[6]);

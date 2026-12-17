@@ -30,6 +30,9 @@ class LocalServer {
       case 'settings':
         for (const k of ['route', 'weather', 'traffic', 'mode']) if (m[k]) this.settings[k] = m[k];
         return this.lobby();
+      case 'restart':
+        this.phase = 'lobby';
+        // fall through to start
       case 'start': {
         if (this.phase === 'countdown' || this.phase === 'racing') return;
         this.phase = 'countdown';
@@ -44,6 +47,8 @@ class LocalServer {
         }, 6000);
         return;
       }
+      case 'grid_ready':
+        return;
       case 'finish': {
         if (this.phase !== 'racing' || this.p.finished) return;
         this.p.finished = true;
@@ -74,6 +79,9 @@ export class Net {
   }
   _recv(m) {
     if (m.t === 'pong') return this._pong(m);
+    if ((m.t === 'welcome' || m.t === 'race_go') && m.serverNow && this.samples.length === 0) {
+      this.offset = m.serverNow - performance.now();
+    }
     const h = this.handlers.get(m.t);
     if (h) h(m);
   }

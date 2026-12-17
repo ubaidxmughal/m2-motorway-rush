@@ -34,11 +34,11 @@ function bigSitesOf(blk, ctx) {
     const h = hash3(blk, s * 7 + 3, 91), h2 = hash3(blk, s * 5 + 1, 17), h3 = hash3(blk, s * 3 + 5, 29);
     const region = c0 + 2 < 0 ? 'suburb' : regionAt(c0 + 2.5);
     let type = null;
-    if (region === 'suburb') type = h < 0.3 ? 'village' : h < 0.46 ? 'factory' : h < 0.56 ? 'bazaar' : h < 0.64 ? 'kiln' : null;
-    else if (region === 'plains') type = h < 0.2 ? 'village' : h < 0.32 ? 'kiln' : h < 0.345 ? 'factory' : h < 0.41 ? 'dhaba' : h < 0.46 ? 'bazaar' : null;
-    else if (region === 'salt') type = h < 0.09 ? 'village' : h < 0.12 ? 'dhaba' : null;
-    else if (region === 'potohar') type = h < 0.13 ? 'village' : h < 0.17 ? 'dhaba' : h < 0.2 ? 'kiln' : null;
-    else type = h < 0.18 ? 'village' : null;
+    if (region === 'suburb') type = h < 0.34 ? 'bazaar' : h < 0.62 ? 'village' : h < 0.80 ? 'factory' : h < 0.92 ? 'dhaba' : null;
+    else if (region === 'plains') type = h < 0.32 ? 'village' : h < 0.46 ? 'bazaar' : h < 0.58 ? 'dhaba' : h < 0.68 ? 'kiln' : h < 0.75 ? 'factory' : null;
+    else if (region === 'salt') type = h < 0.16 ? 'village' : h < 0.24 ? 'dhaba' : null;
+    else if (region === 'potohar') type = h < 0.24 ? 'village' : h < 0.34 ? 'dhaba' : h < 0.42 ? 'kiln' : null;
+    else type = h < 0.30 ? 'village' : null;
     let anchor = c0 + (h2 < 0.5 ? 0 : 1), len = 0;
     const ic = icTowns.find((t) => Math.floor(t.chunk / BLOCK) === blk && hash3(t.chunk, 4, 4) < 0.5 === (s > 0));
     if (ic) { type = 'town'; anchor = c0 + (h2 < 0.5 ? 0 : 1); }
@@ -46,11 +46,11 @@ function bigSitesOf(blk, ctx) {
     if (hasRiver(anchor) || hasRiver(anchor + 1)) continue;
     const z0 = -anchor * KM;
     let site;
-    if (type === 'village') site = { rx: 52, rz: 52, x: s * (70 + h3 * 90), z: z0 - 50 };
-    else if (type === 'kiln') site = { rx: 56, rz: 44, x: s * (88 + h3 * 90), z: z0 - 50 };
-    else if (type === 'factory') site = { rx: 40, rz: 36, x: s * (74 + h3 * 70), z: z0 - 50 };
-    else if (type === 'dhaba') site = { rx: 17, rz: 14, x: s * (58 + h3 * 8), z: z0 - 28 - h * 40 };
-    else { len = type === 'town' ? 150 + h3 * 60 : 70 + h3 * 40; site = { rx: 38, rz: len / 2 + 4, x: s * (74 + h3 * 14), z: z0 - 8 - len / 2 }; }
+    if (type === 'village') site = { rx: 46, rz: 50, x: s * (58 + h3 * 45), z: z0 - 50 };
+    else if (type === 'kiln') site = { rx: 52, rz: 44, x: s * (74 + h3 * 55), z: z0 - 50 };
+    else if (type === 'factory') site = { rx: 38, rz: 36, x: s * (62 + h3 * 45), z: z0 - 50 };
+    else if (type === 'dhaba') site = { rx: 16, rz: 14, x: s * (50 + h3 * 8), z: z0 - 28 - h * 40 };
+    else { len = type === 'town' ? 150 + h3 * 60 : 70 + h3 * 40; site = { rx: 34, rz: len / 2 + 4, x: s * (58 + h3 * 14), z: z0 - 8 - len / 2 }; }
     Object.assign(site, { type, s, chunk: anchor, len, seed: blk * 31 + (s > 0 ? 7 : 3), big: type === 'town' && ic && /Sheikhupura|Bhera|Pindi|Kallar|Chakri/.test(ic.name) });
     // terrain / clear zones: the whole footprint must be usable
     if (!fits(ctx, site.x, site.z, type === 'dhaba' ? 8 : site.rx * 0.8, Math.min(site.rz, 60) * 0.8, type === 'dhaba' ? 1.2 : 3)) continue;

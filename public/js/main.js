@@ -759,17 +759,6 @@ function updateRace(dt, rdt, scale) {
   dmgfx.hud(!!p && !p.isHorse); // [damage] [horse]
   if (p && !p.crashed && S.race) {
     const mode = S.race.mode || 'race';
-    // Dynamic weather cycling every 45s of race time (deterministic so all multiplayer racers see the same shift)
-    if (raceT > 45 && mode !== 'drag') {
-      const cycle = ['day', 'sunset', 'night', 'fog'];
-      const startIdx = Math.max(0, cycle.indexOf(S.race.weather || 'day'));
-      const want = cycle[(startIdx + Math.floor(raceT / 45)) % cycle.length];
-      if (want !== S.weather) {
-        setWeather(want);
-        const icons = { day: '☀️', sunset: '🌅', night: '🌙', fog: '🌫️' };
-        hud.popup(`WEATHER: ${(WEATHER[want]?.name || want).toUpperCase()} ${icons[want] || ''}`, 'good');
-      }
-    }
     if (mode === 'drag') updateDragRace(p, dt, raceT);
     else document.getElementById('drag-hud')?.classList.add('hidden');
     if (mode === 'convoy' || mode === 'team') {

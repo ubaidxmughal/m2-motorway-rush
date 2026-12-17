@@ -466,7 +466,7 @@ function beginRace(race, wrecks, spectate) {
   S.race = race;
   if (!spectate) sound.engineStart?.(); // [audio] starter motor sample, then the engine takes over
   const drag = race.mode === 'drag';
-  S.route = drag ? { name: 'Drag Strip · 3.5 km', from: 1, to: 4.5 } : (ROUTES[race.route] || ROUTES.full); // starts 1 km past Ravi toll plaza (km 0)
+  S.route = drag ? { name: 'Drag Strip · 10 km', from: 1, to: 11 } : (ROUTES[race.route] || ROUTES.full); // starts 1 km past Ravi toll plaza (km 0)
   S.startZ = kmToZ(S.route.from);
   S.endZ = kmToZ(S.route.to);
   S.epoch = race.startAt - PRE_TIME * 1000;

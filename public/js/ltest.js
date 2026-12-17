@@ -396,7 +396,9 @@ function counterTex() {
 
 function buildKhidmat() {
   const b = new THREE.Group();
-  b.position.set(-16.4, 0, -0.5);
+  // Placed on the right side of the yard facing the track, well clear of the left-turning L-shape arm
+  b.position.set(16.4, 0, -0.5);
+  b.rotation.y = Math.PI;
   const wall = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.86 });
   const green = new THREE.MeshStandardMaterial({ color: 0x01411c, roughness: 0.55 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0xb7d4e4, roughness: 0.08, metalness: 0.35 });
@@ -1834,15 +1836,15 @@ async function spawnExaminer() {
     examiner = p;
   }
 
-  // Waiting applicants & a second officer safely along the Khidmat Center porch (well clear of the L-track)
+  // Waiting applicants & a second officer safely along the Khidmat Center porch (right side of yard)
   const spots = [
-    { kind: 'police_officer', x: -13.2, z: -5.4, yaw: Math.PI * 0.45, seed: 11 },
-    { kind: 'man_sk_white',   x: -12.6, z: -3.2, yaw: Math.PI * 0.55, seed: 12 },
-    { kind: 'woman_hijab',    x: -13.0, z: -1.4, yaw: Math.PI * 0.48, seed: 13 },
-    { kind: 'man_sk_brown',   x: -12.4, z:  1.8, yaw: Math.PI * 0.52, seed: 14 },
-    { kind: 'man_kurta',      x: -12.6, z:  6.4, yaw: Math.PI * 0.42, seed: 15 },
-    { kind: 'woman_office',   x: -12.4, z: 10.6, yaw: Math.PI * 0.58, seed: 16 },
-    { kind: 'man_sk_maroon',  x: -12.8, z: 14.8, yaw: Math.PI * 0.50, seed: 17 },
+    { kind: 'police_officer', x: 13.2, z: -5.4, yaw: -Math.PI * 0.45, seed: 11 },
+    { kind: 'man_sk_white',   x: 12.6, z: -3.2, yaw: -Math.PI * 0.55, seed: 12 },
+    { kind: 'woman_hijab',    x: 13.0, z: -1.4, yaw: -Math.PI * 0.48, seed: 13 },
+    { kind: 'man_sk_brown',   x: 12.4, z:  1.8, yaw: -Math.PI * 0.52, seed: 14 },
+    { kind: 'man_kurta',      x: 12.6, z:  6.4, yaw: -Math.PI * 0.42, seed: 15 },
+    { kind: 'woman_office',   x: 12.4, z: 10.6, yaw: -Math.PI * 0.58, seed: 16 },
+    { kind: 'man_sk_maroon',  x: 12.8, z: 14.8, yaw: -Math.PI * 0.50, seed: 17 },
   ];
   for (const s of spots) {
     const person = s.kind === 'police_officer'

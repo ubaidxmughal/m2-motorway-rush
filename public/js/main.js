@@ -889,7 +889,7 @@ function updateDragRace(p, dt, raceT) {
   const nEl = document.getElementById('drag-needle');
   if (gEl) gEl.textContent = `GEAR ${DRAG.gear}/6`;
   if (mEl) mEl.textContent = DRAG.msg;
-  if (nEl) nEl.style.left = `${Math.round(DRAG.rpm * 100)}%`;
+  if (nEl) nEl.style.bottom = `${Math.round(DRAG.rpm * 100)}%`;
 }
 
 function countdown(raceT) {

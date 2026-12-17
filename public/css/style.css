@@ -565,32 +565,32 @@ body:has(#touch:not(.hidden)) #speedo { bottom: 120px; }
 .sr-bottom .primary.big { width: auto; min-width: 260px; }
 a.gm-item { text-decoration: none; }
 
-/* Drag Race Manual-Shift Tachometer HUD */
+/* Drag Race Vertical Shifter HUD (right side, top-to-bottom) */
 #drag-hud {
-  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
-  width: min(380px, 86vw); padding: 10px 14px; border-radius: 14px;
-  background: rgba(6, 16, 11, 0.86); border: 1px solid rgba(245, 197, 66, 0.45);
-  box-shadow: 0 10px 28px rgba(0,0,0,0.5); z-index: 15; pointer-events: auto;
-  display: flex; flex-direction: column; gap: 8px;
+  position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
+  width: 112px; padding: 12px 10px; border-radius: 16px;
+  background: rgba(6, 16, 11, 0.88); border: 1px solid rgba(245, 197, 66, 0.5);
+  box-shadow: 0 12px 30px rgba(0,0,0,0.55); z-index: 15; pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
 }
 #drag-hud.hidden { display: none; }
-.drag-top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; letter-spacing: 0.5px; }
-.drag-title { color: #f5c542; }
-#drag-gear { color: #fff; font-size: 14px; }
-#drag-msg { color: #4ade80; font-size: 11px; }
-.drag-bar { position: relative; height: 18px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
-.drag-zone-good { position: absolute; left: 62%; width: 34%; top: 0; bottom: 0; background: rgba(250, 204, 21, 0.35); }
-.drag-zone-perf { position: absolute; left: 76%; width: 16%; top: 0; bottom: 0; background: rgba(34, 197, 94, 0.82); box-shadow: 0 0 12px #22c55e; }
-.drag-zone-red  { position: absolute; left: 92%; width: 8%;  top: 0; bottom: 0; background: rgba(239, 68, 68, 0.85); }
+.drag-top { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; }
+.drag-title { color: #f5c542; font-size: 10px; }
+#drag-gear { color: #fff; font-size: 16px; }
+#drag-msg { color: #4ade80; font-size: 10px; line-height: 1.2; min-height: 24px; }
+.drag-bar { position: relative; width: 26px; height: 150px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.drag-zone-good { position: absolute; bottom: 62%; height: 34%; left: 0; right: 0; background: rgba(250, 204, 21, 0.38); }
+.drag-zone-perf { position: absolute; bottom: 76%; height: 16%; left: 0; right: 0; background: rgba(34, 197, 94, 0.88); box-shadow: 0 0 14px #22c55e; }
+.drag-zone-red  { position: absolute; bottom: 92%; height: 8%;  left: 0; right: 0; background: rgba(239, 68, 68, 0.9); }
 #drag-needle {
-  position: absolute; left: 0%; top: -2px; bottom: -2px; width: 6px; border-radius: 3px;
-  background: #fff; box-shadow: 0 0 10px #fff; transform: translateX(-50%);
+  position: absolute; bottom: 0%; left: -2px; right: -2px; height: 6px; border-radius: 3px;
+  background: #fff; box-shadow: 0 0 10px #fff; transform: translateY(50%);
 }
-.drag-btns { display: flex; gap: 8px; }
+.drag-btns { display: flex; flex-direction: column-reverse; gap: 6px; width: 100%; }
 #drag-shift-btn, #drag-down-btn {
-  flex: 1; padding: 8px 10px; border: 0; border-radius: 10px; font-weight: 900; font-size: 13px;
-  letter-spacing: 0.8px; cursor: pointer; color: #052012;
+  width: 100%; padding: 8px 6px; border: 0; border-radius: 10px; font-weight: 900; font-size: 11px;
+  letter-spacing: 0.5px; cursor: pointer; color: #052012;
 }
 #drag-shift-btn { background: linear-gradient(135deg, #4ade80, #22c55e); }
 #drag-down-btn { background: linear-gradient(135deg, #facc15, #eab308); }
-#drag-shift-btn:active, #drag-down-btn:active { transform: scale(0.98); }
+#drag-shift-btn:active, #drag-down-btn:active { transform: scale(0.97); }

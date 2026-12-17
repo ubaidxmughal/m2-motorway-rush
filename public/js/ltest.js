@@ -2265,29 +2265,41 @@ function stepPhysics(dt) {
   const handbrake = keys['Space'] ? 1 : 0;
   const steerInput = ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0) - ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0);
 
-  // Smooth steering wheel response
+  // Realistic steering: crisp turn-in, speed-dependent self-centering (wheels stay angled when stopped)
   const targetSteer = steerInput * spec.maxSteer;
-  const steerRate = steerInput !== 0 ? 3.2 : 4.2;
+  const speedAbs = Math.abs(car.speed);
+  const steerRate = steerInput !== 0 ? 5.8 : (1.2 + Math.min(5.5, speedAbs * 1.15));
   car.steer += (targetSteer - car.steer) * Math.min(1, steerRate * dt);
 
-  // Acceleration / braking based on gear
+  // Realistic acceleration, automatic idle creep in D/R, and progressive braking
   const dir = car.gear === 'D' ? 1 : car.gear === 'R' ? -1 : 0;
   if (handbrake) {
-    car.speed *= Math.max(0, 1 - 10 * dt);
-    if (Math.abs(car.speed) < 0.05) car.speed = 0;
+    car.speed *= Math.max(0, 1 - 12 * dt);
+    if (Math.abs(car.speed) < 0.04) car.speed = 0;
   } else if (brake) {
-    if (Math.abs(car.speed) > 0.15) {
-      car.speed -= Math.sign(car.speed) * 9.5 * dt;
+    if (Math.abs(car.speed) > 0.12) {
+      car.speed -= Math.sign(car.speed) * 11.5 * dt;
     } else {
       car.speed = 0;
     }
   } else if (throttle && dir !== 0) {
     const maxV = dir > 0 ? spec.maxSpeed : spec.maxSpeed * 0.55;
-    car.speed += dir * spec.accel * dt;
+    // Smooth torque curve: gentle launch, tapers cleanly near top speed
+    const ratio = THREE.MathUtils.clamp(Math.abs(car.speed) / maxV, 0, 1);
+    const torque = spec.accel * (1.15 - 0.55 * ratio);
+    car.speed += dir * torque * dt;
     car.speed = THREE.MathUtils.clamp(car.speed, -maxV, maxV);
+  } else if (dir !== 0) {
+    // Gentle automatic creep (~4.5 km/h) when off the brake, or coasting resistance if faster
+    const creep = dir * 1.25;
+    if (Math.abs(car.speed) > Math.abs(creep) && Math.sign(car.speed) === dir) {
+      car.speed += (creep - car.speed) * Math.min(1, 2.4 * dt);
+    } else {
+      car.speed += (creep - car.speed) * Math.min(1, 1.8 * dt);
+    }
   } else {
-    // Natural rolling resistance
-    car.speed *= Math.max(0, 1 - 2.2 * dt);
+    // Neutral rolling resistance
+    car.speed *= Math.max(0, 1 - 2.0 * dt);
     if (Math.abs(car.speed) < 0.03) car.speed = 0;
   }
 
@@ -2300,15 +2312,16 @@ function stepPhysics(dt) {
   }
 
   // Keep inside outer yard walls
-  car.x = THREE.MathUtils.clamp(car.x, -19.5, 29.5);
+  car.x = THREE.MathUtils.clamp(car.x, -25.5, 25.5);
   car.z = THREE.MathUtils.clamp(car.z, -20.5, 20.5);
 
-  // Update 3D car transform + wheels + subtle body pitch/roll
+  // Update 3D car transform + wheels + realistic body pitch/roll weight transfer
   if (car.view) {
     car.view.root.position.set(car.x, 0, car.z);
     car.view.root.rotation.y = car.yaw;
-    car.view.pivot.rotation.x = THREE.MathUtils.lerp(car.view.pivot.rotation.x, (brake ? 0.025 : throttle ? -0.015 * dir : 0), 8 * dt);
-    car.view.pivot.rotation.z = THREE.MathUtils.lerp(car.view.pivot.rotation.z, -car.steer * car.speed * 0.008, 8 * dt);
+    const pitchTarget = brake ? (0.032 * Math.sign(car.speed || dir)) : throttle ? (-0.022 * dir) : 0;
+    car.view.pivot.rotation.x = THREE.MathUtils.lerp(car.view.pivot.rotation.x, pitchTarget, Math.min(1, 9 * dt));
+    car.view.pivot.rotation.z = THREE.MathUtils.lerp(car.view.pivot.rotation.z, -car.steer * car.speed * 0.012, Math.min(1, 9 * dt));
     rollWheels(car.view, car.speed, dt, car.steer);
     // Update brake & reverse tail light glows
     const braking = brake || handbrake;

@@ -371,8 +371,7 @@ class TuneShop {
     for (const btn of this.tabs) btn.classList.toggle('on', btn.dataset.tab === this.tab);
     const list = $('tune-list');
     list.textContent = '';
-    if (this.tab === 'plate') mountPlateEditor(list, this.p, () => this.g._changed('plate')); // [plates]
-    else if (this.tab === 'perf') this._perf(list, vk, t, bike);
+    if (this.tab === 'perf') this._perf(list, vk, t, bike);
     else this._looks(list, vk, t, bike);
     this.flash = null;
     renderRepair(this.p, Tune.PRICE_K[vk] ?? 1, vk, saveProfile, () => this.render()); // [damage] bodywork repair row

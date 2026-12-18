@@ -6,3 +6,14 @@ desktop/dist/
 .env.*
 *.log
 models_raw/
+
+# Unreal Engine build output
+Unreal/*/Binaries/
+Unreal/*/Intermediate/
+Unreal/*/Saved/
+Unreal/*/DerivedDataCache/
+Unreal/*/.vs/
+Unreal/*/*.sln
+
+# Unreal tool logs
+Unreal/*.log

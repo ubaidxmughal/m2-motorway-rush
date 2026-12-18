@@ -793,7 +793,7 @@ void AM2Director::BuildCockpit()
 		if (Paint != INDEX_NONE && Base)
 		{
 			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Player);
-			M->SetVectorParameterValue(TEXT("Paint"), FLinearColor(0.75f, 0.16f, 0.03f));        // outside: the player's orange
+			M->SetVectorParameterValue(TEXT("Paint"), FLinearColor(0.035f, 0.035f, 0.037f));   // outside (seen only from the seat: bonnet edge, mirror caps): dark, no orange curve over the dash
 			M->SetVectorParameterValue(TEXT("Headliner"), FLinearColor(0.62f, 0.59f, 0.54f));    // inside: light grey fabric
 			B->SetMaterial(Paint, M);
 		}
@@ -862,7 +862,7 @@ void AM2Director::BuildCockpit()
 		Driver->RegisterComponent();
 		Driver->SetRelativeRotation(FRotator(0, 90, 0));
 		const FVector HeadCS = Driver->GetBoneLocationByName(TEXT("head"), EBoneSpaces::ComponentSpace);
-		const FVector HeadTarget = CockpitEye + FVector(12, 0, -13);   // shoulders forward enough that the hands reach the rim (head is hidden)
+		const FVector HeadTarget = CockpitEye + FVector(7, 0, -12);   // leaning a little towards the wheel (head is hidden)
 		Driver->SetRelativeLocation(HeadTarget - FRotator(0, 90, 0).RotateVector(HeadCS));
 		Driver->SetBoneScaleByName(TEXT("neck_01"), FVector(0.001), EBoneSpaces::ComponentSpace);
 		Driver->SetBoneScaleByName(TEXT("thigh_l"), FVector(0.001), EBoneSpaces::ComponentSpace);
@@ -888,6 +888,10 @@ void AM2Director::UpdateArms()
 		Driver->ResetBoneTransformByName(UpperN);
 		Driver->ResetBoneTransformByName(LowerN);
 		Driver->ResetBoneTransformByName(HandN);
+		// a slightly longer upper arm (off screen) so the hands reach the rim from a natural seat; forearm and hand stay life-size
+		Driver->SetBoneScaleByName(UpperN, FVector(1.13), EBoneSpaces::ComponentSpace);
+		Driver->SetBoneScaleByName(LowerN, FVector(1.0), EBoneSpaces::ComponentSpace);
+		Driver->SetBoneScaleByName(HandN, FVector(1.0), EBoneSpaces::ComponentSpace);
 		const FVector S = Driver->GetBoneLocationByName(UpperN, EBoneSpaces::WorldSpace);
 		const FVector E0 = Driver->GetBoneLocationByName(LowerN, EBoneSpaces::WorldSpace);
 		const FVector H0 = Driver->GetBoneLocationByName(HandN, EBoneSpaces::WorldSpace);
@@ -897,7 +901,7 @@ void AM2Director::UpdateArms()
 		const FVector AxisW = PivotW.TransformVectorNoScale(WheelAxis);   // towards the driver
 		const FVector UpW = CarQ.GetUpVector();
 		const FVector Tup = (UpW - AxisW * FVector::DotProduct(UpW, AxisW) - Out * FVector::DotProduct(UpW, Out)).GetSafeNormal(); // along the rim, towards 12
-		const FVector T = Grip - Tup * 4.0 + AxisW * 3.5 + Out * 2.0;     // wrist: just below and behind the grip, outside the rim
+		const FVector T = Grip + AxisW * 7.0 + Out * 2.5 - Tup * 1.5;     // wrist: just below and behind the grip, outside the rim
 		FVector D = T - S;
 		const double Dist = FMath::Clamp(D.Size(), 5.0, L1 + L2 - 0.1);
 		D = D.GetSafeNormal();
@@ -918,7 +922,7 @@ void AM2Director::UpdateArms()
 		const FVector Mid = Driver->GetBoneLocationByName(*FString::Printf(TEXT("middle_01_%s"), Sx), EBoneSpaces::WorldSpace);
 		// hand: knuckles reach over the rim (forward), angled a little in towards the hub
 		// hand points up along the rim and a little forward; thumb side on top
-		Aim(HandN, H1, Mid, H1 + (Tup * 0.75 - AxisW * 0.45 - Out * 0.15).GetSafeNormal() * 10.0);
+		Aim(HandN, H1, Mid, H1 + (-AxisW * 0.8 + Tup * 0.35 - Out * 0.2).GetSafeNormal() * 10.0);
 		{
 			const FVector H2 = Driver->GetBoneLocationByName(HandN, EBoneSpaces::WorldSpace);
 			const FVector Fd = (Driver->GetBoneLocationByName(*FString::Printf(TEXT("middle_01_%s"), Sx), EBoneSpaces::WorldSpace) - H2).GetSafeNormal();
@@ -937,7 +941,7 @@ void AM2Director::UpdateArms()
 		// fingers wrap round the rim: each joint curls towards the palm (palm faces forward, onto the rim). Done every
 		// frame because the poseable mesh re-initialises its pose after setup.
 		const FVector FingerDir = (Driver->GetBoneLocationByName(*FString::Printf(TEXT("middle_01_%s"), Sx), EBoneSpaces::WorldSpace) - H1).GetSafeNormal();
-		const FVector PalmW = -Out * 0.8 - AxisW * 0.6;   // the palm faces the hub and forward: fingers wrap the rim from outside to front
+		const FVector PalmW = -Out;   // the palm faces the hub and forward: fingers wrap the rim from outside to front
 		const FVector Palm = (PalmW - FingerDir * FVector::DotProduct(PalmW, FingerDir)).GetSafeNormal();
 		const FVector CurlAxis = FVector::CrossProduct(FingerDir, Palm).GetSafeNormal();
 		for (const TCHAR* F : { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky"), TEXT("thumb") })

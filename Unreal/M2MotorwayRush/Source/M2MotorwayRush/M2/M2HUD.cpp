@@ -39,7 +39,7 @@ void AM2HUD::DrawLeftMirror(AM2Director* D)
 	const float W = Canvas->ClipX, H = Canvas->ClipY; U = H / 1080.f;
 	if (UTextureRenderTarget2D* LM = D->GetLeftMirror())
 	{
-		const float MW = 300 * U, MH = 188 * U, MX = 24 * U, MYp = H * 0.40f;
+		const float MW = 220 * U, MH = 138 * U, MX = 20 * U, MYp = H * 0.43f;
 		Panel(MX - 6 * U, MYp - 6 * U, MW + 12 * U, MH + 12 * U, FLinearColor(0.03f, 0.03f, 0.03f, 0.96f));
 		DrawTexture(LM, MX, MYp, MW, MH, 1.f, 0.f, -1.f, 1.f);
 		Text(TEXT("L"), MX + 10 * U, MYp + 6 * U, FLinearColor(1, 1, 1, 0.6f), 0.8f);

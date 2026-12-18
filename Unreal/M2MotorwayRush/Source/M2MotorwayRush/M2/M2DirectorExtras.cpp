@@ -513,34 +513,59 @@ void AM2Director::BuildCockpitClay()
 // First person in a real car interior: the Corolla's own textured cabin (right-hand drive, its fixed steering wheel
 // cut out), a leather wheel that turns with the steering, gloved hands gripping it at ten-to-two and arms that follow.
 // Positions are the browser game's OWN_COCKPIT.corolla values (web frame: x right, y up, -z forward, metres).
-// Bounds (in the player root's space) of the triangles using one material slot of a mesh: where a glass really is.
-// SideSign > 0 keeps the right-hand part only, < 0 the left, 0 all of it.
-static FBox SlotBox(UStaticMeshComponent* C, const TCHAR* Slot, USceneComponent* Root, float SideSign = 0.f)
+// The plane a glass slot really lies in: centre, facing normal (towards Eye), in-plane right / up axes and size (cm).
+struct FM2GlassPlane { FVector C, N, R, Up; float W = 0, H = 0; bool bValid = false; };
+static FM2GlassPlane SlotPlane(UStaticMeshComponent* Comp, const TCHAR* Slot, USceneComponent* Root, const FVector& Eye, float SideSign = 0.f)
 {
-	FBox Out(ForceInit);
-	UStaticMesh* SM = C ? C->GetStaticMesh() : nullptr;
+	FM2GlassPlane G;
+	UStaticMesh* SM = Comp ? Comp->GetStaticMesh() : nullptr;
 	const FStaticMeshRenderData* RD = SM ? SM->GetRenderData() : nullptr;
-	if (!RD || RD->LODResources.Num() == 0 || !Root) return Out;
+	if (!RD || RD->LODResources.Num() == 0 || !Root) return G;
 	int32 Mat = INDEX_NONE;
 	const TArray<FStaticMaterial>& Mats = SM->GetStaticMaterials();
 	for (int32 i = 0; i < Mats.Num(); ++i)
 		if (Mats[i].MaterialSlotName.ToString().Equals(Slot, ESearchCase::IgnoreCase)
 			|| (Mats[i].MaterialInterface && Mats[i].MaterialInterface->GetName().Equals(Slot, ESearchCase::IgnoreCase))) { Mat = i; break; }
-	if (Mat == INDEX_NONE) return Out;
+	if (Mat == INDEX_NONE) return G;
 	const FStaticMeshLODResources& LOD = RD->LODResources[0];
-	const FTransform CT = C->GetComponentTransform(), RT = Root->GetComponentTransform();
+	const FTransform CT = Comp->GetComponentTransform(), RT = Root->GetComponentTransform();
+	TArray<FVector> Pts; FVector NSum(0);
 	for (const FStaticMeshSection& S : LOD.Sections)
 	{
 		if (S.MaterialIndex != Mat) continue;
-		for (uint32 i = S.FirstIndex; i < S.FirstIndex + S.NumTriangles * 3; ++i)
+		for (uint32 i = S.FirstIndex; i + 2 < S.FirstIndex + S.NumTriangles * 3; i += 3)
 		{
-			const uint32 Vi = LOD.IndexBuffer.GetIndex(i);
-			const FVector L = RT.InverseTransformPosition(CT.TransformPosition(FVector(LOD.VertexBuffers.PositionVertexBuffer.VertexPosition(Vi))));
-			if (SideSign != 0.f && L.Y * SideSign <= 0.f) continue;
-			Out += L;
+			FVector T[3];
+			for (int32 k = 0; k < 3; ++k)
+				T[k] = RT.InverseTransformPosition(CT.TransformPosition(FVector(LOD.VertexBuffers.PositionVertexBuffer.VertexPosition(LOD.IndexBuffer.GetIndex(i + k)))));
+			const FVector Cen = (T[0] + T[1] + T[2]) / 3.f;
+			if (SideSign != 0.f && Cen.Y * SideSign <= 0.f) continue;
+			FVector Nf = FVector::CrossProduct(T[1] - T[0], T[2] - T[0]);
+			if (FVector::DotProduct(Nf, Eye - Cen) < 0.f) Nf = -Nf;   // count only the face looking at the driver
+			NSum += Nf;
+			Pts.Append(T, 3);
 		}
 	}
-	return Out;
+	if (Pts.Num() < 3 || NSum.IsNearlyZero()) return G;
+	G.N = NSum.GetSafeNormal();
+	G.R = FVector::CrossProduct(FVector::UpVector, G.N).GetSafeNormal();   // horizontal across the glass
+	if (G.R.IsNearlyZero()) G.R = FVector::RightVector;
+	G.Up = FVector::CrossProduct(G.N, G.R).GetSafeNormal();
+	if (FVector::DotProduct(G.Up, FVector::UpVector) < 0.f) { G.Up = -G.Up; G.R = -G.R; }
+	// extents in the glass plane; sit on the frontmost (driver-side) face
+	float r0 = 1e9f, r1 = -1e9f, u0 = 1e9f, u1 = -1e9f, n1 = -1e9f;
+	FVector O = Pts[0];
+	for (const FVector& Pp : Pts)
+	{
+		const FVector D = Pp - O;
+		r0 = FMath::Min(r0, (float)FVector::DotProduct(D, G.R)); r1 = FMath::Max(r1, (float)FVector::DotProduct(D, G.R));
+		u0 = FMath::Min(u0, (float)FVector::DotProduct(D, G.Up)); u1 = FMath::Max(u1, (float)FVector::DotProduct(D, G.Up));
+		n1 = FMath::Max(n1, (float)FVector::DotProduct(D, G.N));
+	}
+	G.C = O + G.R * ((r0 + r1) * 0.5f) + G.Up * ((u0 + u1) * 0.5f) + G.N * (n1 + 0.3f);
+	G.W = r1 - r0; G.H = u1 - u0;
+	G.bValid = G.W > 1.f && G.H > 1.f;
+	return G;
 }
 
 void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(double, double, double)> P)
@@ -578,14 +603,15 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 	};
 	// rear-view mirror (cabin "miror": x -0.11..0.11, y 1.14..1.19, rear face z -0.404)
 	// a glass laid exactly over a model's glass slot: just behind its rear face, a touch smaller than its frame
-	auto FitGlass = [&](const FBox& B, UTexture* Tex, const FVector& FallbackC, float FW, float FH) -> UStaticMeshComponent*
+	// lay the picture in the glass's own plane (same tilt as the real glass), a touch inside its frame
+	auto FitGlass = [&](const FM2GlassPlane& Gp, UTexture* Tex, const FVector& FallbackC, float FW, float FH) -> UStaticMeshComponent*
 	{
-		if (!B.IsValid) return Glass(FallbackC, FW, FH, Tex);
-		const FVector C(B.Min.X - 0.4f, B.GetCenter().Y, B.GetCenter().Z);
-		const FVector E = B.GetExtent();
-		return Glass(C, E.Y * 2.f * 0.94f / 100.f, E.Z * 2.f * 0.9f / 100.f, Tex);
+		if (!Gp.bValid) return Glass(FallbackC, FW, FH, Tex);
+		UStaticMeshComponent* Q = Glass(Gp.C, Gp.W * 0.94f / 100.f, Gp.H * 0.9f / 100.f, Tex);
+		Q->SetRelativeRotation(FRotationMatrix::MakeFromZY(Gp.N, -Gp.Up).Rotator());
+		return Q;
 	};
-	FitGlass(SlotBox(CabinMesh, TEXT("miror"), Root), MirrorRT, P(0.0015, 1.1665, -0.398), 0.215, 0.052);
+	FitGlass(SlotPlane(CabinMesh, TEXT("miror"), Root, Eye), MirrorRT, P(0.0015, 1.1665, -0.398), 0.215, 0.052);
 	// door mirrors (shell "mirror": |x| 0.83..1.01, y 0.98..1.09, rear face z -0.695), shell sits at +1.8 / +4.4 / -3.6 cm
 	const FVector ShellOff(1.8, 4.4, -3.6);
 	for (int32 i = 0; i < 2; ++i)
@@ -615,7 +641,7 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 		C->SetRelativeRotation(FRotator(-2.f, 180.f - Sx * 11.f, 0.f));   // looks back and a little outward
 		SideCap[i] = C;
 		// the left door mirror can't be seen from the right-hand seat: it is drawn on screen instead (HUD)
-		if (i == 1) FitGlass(SlotBox(ShellMesh, TEXT("mirror"), Root, 1.f), SideRT[i], P(Sx * 0.922, 1.032, -0.686) + ShellOff, 0.17, 0.10);
+		if (i == 1) FitGlass(SlotPlane(ShellMesh, TEXT("mirror"), Root, Eye, 1.f), SideRT[i], P(Sx * 0.922, 1.032, -0.686) + ShellOff, 0.17, 0.10);
 	}
 	// reversing camera: on the centre screen (cabin "screen": x -0.153..-0.002, y 0.749..0.837, z -0.697) while in R
 	ReverseRT = NewObject<UTextureRenderTarget2D>(this);
@@ -641,7 +667,7 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 	ReverseCap->bOverride_CustomNearClippingPlane = true;
 	ReverseCap->CustomNearClippingPlane = 26.f;
 	ReverseCap->HiddenComponents.Add(CabinMesh);
-	ReverseScreen = FitGlass(SlotBox(CabinMesh, TEXT("screen"), Root), ReverseRT, P(-0.0775, 0.793, -0.690), 0.150, 0.088);
+	ReverseScreen = FitGlass(SlotPlane(CabinMesh, TEXT("screen"), Root, Eye), ReverseRT, P(-0.0775, 0.793, -0.690), 0.150, 0.088);
 }
 
 void AM2Director::BuildCockpit()

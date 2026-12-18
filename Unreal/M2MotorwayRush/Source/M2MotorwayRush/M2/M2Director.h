@@ -335,6 +335,8 @@ private:
 	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> ReverseCap;
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> ReverseRT;
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> ReverseScreen;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> CabinMesh;   // rhd_cabin (rear-view mirror glass, centre screen)
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> ShellMesh;   // corolla_shell (door mirror glass)
 	void BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(double, double, double)> P);
 
 	UPROPERTY()

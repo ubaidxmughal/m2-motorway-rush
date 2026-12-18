@@ -513,6 +513,36 @@ void AM2Director::BuildCockpitClay()
 // First person in a real car interior: the Corolla's own textured cabin (right-hand drive, its fixed steering wheel
 // cut out), a leather wheel that turns with the steering, gloved hands gripping it at ten-to-two and arms that follow.
 // Positions are the browser game's OWN_COCKPIT.corolla values (web frame: x right, y up, -z forward, metres).
+// Bounds (in the player root's space) of the triangles using one material slot of a mesh: where a glass really is.
+// SideSign > 0 keeps the right-hand part only, < 0 the left, 0 all of it.
+static FBox SlotBox(UStaticMeshComponent* C, const TCHAR* Slot, USceneComponent* Root, float SideSign = 0.f)
+{
+	FBox Out(ForceInit);
+	UStaticMesh* SM = C ? C->GetStaticMesh() : nullptr;
+	const FStaticMeshRenderData* RD = SM ? SM->GetRenderData() : nullptr;
+	if (!RD || RD->LODResources.Num() == 0 || !Root) return Out;
+	int32 Mat = INDEX_NONE;
+	const TArray<FStaticMaterial>& Mats = SM->GetStaticMaterials();
+	for (int32 i = 0; i < Mats.Num(); ++i)
+		if (Mats[i].MaterialSlotName.ToString().Equals(Slot, ESearchCase::IgnoreCase)
+			|| (Mats[i].MaterialInterface && Mats[i].MaterialInterface->GetName().Equals(Slot, ESearchCase::IgnoreCase))) { Mat = i; break; }
+	if (Mat == INDEX_NONE) return Out;
+	const FStaticMeshLODResources& LOD = RD->LODResources[0];
+	const FTransform CT = C->GetComponentTransform(), RT = Root->GetComponentTransform();
+	for (const FStaticMeshSection& S : LOD.Sections)
+	{
+		if (S.MaterialIndex != Mat) continue;
+		for (uint32 i = S.FirstIndex; i < S.FirstIndex + S.NumTriangles * 3; ++i)
+		{
+			const uint32 Vi = LOD.IndexBuffer.GetIndex(i);
+			const FVector L = RT.InverseTransformPosition(CT.TransformPosition(FVector(LOD.VertexBuffers.PositionVertexBuffer.VertexPosition(Vi))));
+			if (SideSign != 0.f && L.Y * SideSign <= 0.f) continue;
+			Out += L;
+		}
+	}
+	return Out;
+}
+
 void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(double, double, double)> P)
 {
 	USceneComponent* Root = Player->GetRootComponent();
@@ -547,7 +577,15 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 		return G;
 	};
 	// rear-view mirror (cabin "miror": x -0.11..0.11, y 1.14..1.19, rear face z -0.404)
-	Glass(P(0.0015, 1.1665, -0.398), 0.215, 0.052, MirrorRT);
+	// a glass laid exactly over a model's glass slot: just behind its rear face, a touch smaller than its frame
+	auto FitGlass = [&](const FBox& B, UTexture* Tex, const FVector& FallbackC, float FW, float FH) -> UStaticMeshComponent*
+	{
+		if (!B.IsValid) return Glass(FallbackC, FW, FH, Tex);
+		const FVector C(B.Min.X - 0.4f, B.GetCenter().Y, B.GetCenter().Z);
+		const FVector E = B.GetExtent();
+		return Glass(C, E.Y * 2.f * 0.94f / 100.f, E.Z * 2.f * 0.9f / 100.f, Tex);
+	};
+	FitGlass(SlotBox(CabinMesh, TEXT("miror"), Root), MirrorRT, P(0.0015, 1.1665, -0.398), 0.215, 0.052);
 	// door mirrors (shell "mirror": |x| 0.83..1.01, y 0.98..1.09, rear face z -0.695), shell sits at +1.8 / +4.4 / -3.6 cm
 	const FVector ShellOff(1.8, 4.4, -3.6);
 	for (int32 i = 0; i < 2; ++i)
@@ -577,7 +615,7 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 		C->SetRelativeRotation(FRotator(-2.f, 180.f - Sx * 11.f, 0.f));   // looks back and a little outward
 		SideCap[i] = C;
 		// the left door mirror can't be seen from the right-hand seat: it is drawn on screen instead (HUD)
-		if (i == 1) Glass(P(Sx * 0.922, 1.032, -0.686) + ShellOff, 0.17, 0.10, SideRT[i]);
+		if (i == 1) FitGlass(SlotBox(ShellMesh, TEXT("mirror"), Root, 1.f), SideRT[i], P(Sx * 0.922, 1.032, -0.686) + ShellOff, 0.17, 0.10);
 	}
 	// reversing camera: on the centre screen (cabin "screen": x -0.153..-0.002, y 0.749..0.837, z -0.697) while in R
 	ReverseRT = NewObject<UTextureRenderTarget2D>(this);
@@ -596,9 +634,14 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 	ReverseCap->ShowFlags.SetVolumetricFog(false);
 	ReverseCap->ShowFlags.SetLumenReflections(false);
 	ReverseCap->RegisterComponent();
-	ReverseCap->SetRelativeLocation(P(0.0, 0.95, 2.25) + ShellOff);   // above the rear number plate
-	ReverseCap->SetRelativeRotation(FRotator(-32.f, 180.f, 0.f));
-	ReverseScreen = Glass(P(-0.0775, 0.793, -0.690), 0.150, 0.088, ReverseRT);
+	// mounted in the boot lid above the number plate: tucked inside the body (near clip skips the panel around it),
+	// so the top of the rear bumper shows along the bottom of the picture like a real reversing camera
+	ReverseCap->SetRelativeLocation(P(0.0, 0.90, 2.08) + ShellOff);
+	ReverseCap->SetRelativeRotation(FRotator(-38.f, 180.f, 0.f));
+	ReverseCap->bOverride_CustomNearClippingPlane = true;
+	ReverseCap->CustomNearClippingPlane = 26.f;
+	ReverseCap->HiddenComponents.Add(CabinMesh);
+	ReverseScreen = FitGlass(SlotBox(CabinMesh, TEXT("screen"), Root), ReverseRT, P(-0.0775, 0.793, -0.690), 0.150, 0.088);
 }
 
 void AM2Director::BuildCockpit()
@@ -630,6 +673,7 @@ void AM2Director::BuildCockpit()
 	ShellC->SetStaticMesh(Shell);
 	Prim(ShellC, Root);
 	ShellC->SetRelativeLocationAndRotation(FVector(0, 0, G), FRotator(0, 90, 0));
+	CabinMesh = ShellC;
 	// the roof and pillars shade the dashboard (a flat-lit cabin looks fake)
 	ShellC->SetCastShadow(true);
 	// the cabin's own headliner is a flat slab hanging below the real roofline: hidden, the body's roof is the
@@ -647,6 +691,7 @@ void AM2Director::BuildCockpit()
 		B->SetStaticMesh(Body);
 		Prim(B, Root);
 		B->SetRelativeLocationAndRotation(FVector(1.8, 4.4, G - 3.6), FRotator(0, 90, 0));   // lines its wheel up with the cabin's
+		ShellMesh = B;
 		B->SetCastShadow(true);
 		const int32 Paint = B->GetMaterialIndex(TEXT("body"));
 		UMaterialInterface* Base = M2Load<UMaterialInterface>(TEXT("/Game/M2/Materials/M_PaintHeadliner.M_PaintHeadliner"));

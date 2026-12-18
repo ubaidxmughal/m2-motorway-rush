@@ -1,5 +1,6 @@
 // M-2 Motorway Rush - cameras, rear-view mirror, pause menu, options, weather, fuel and service areas.
 // Part of AM2Director (the rest is in M2Director.cpp).
+#include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -411,7 +412,7 @@ void AM2Director::SetupCamera()
 
 	MirrorRT = NewObject<UTextureRenderTarget2D>(this);
 	MirrorRT->ClearColor = FLinearColor::Black;
-	MirrorRT->InitAutoFormat(512, 150);
+	MirrorRT->InitAutoFormat(1024, 300);
 	MirrorRT->UpdateResourceImmediate(true);
 
 	MirrorCap = NewObject<USceneCaptureComponent2D>(ViewCam);
@@ -576,7 +577,7 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 	auto MirrorMat = [this](UTexture* Tex)
 	{
 		// M_M2Surface: emissive = Color * Tex * Emissive, so a dim lit base plus a self-lit picture
-		UMaterialInstanceDynamic* M = AM2Road::MakeColorMaterial(this, FLinearColor(0.16f, 0.16f, 0.17f), 0.15f, 0.f, 5.4f);
+		UMaterialInstanceDynamic* M = AM2Road::MakeColorMaterial(this, FLinearColor(0.07f, 0.07f, 0.07f), 0.15f, 0.f, 13.5f);   // almost all self-lit: crisp, not washed out by the cabin light
 		M->SetTextureParameterValue(TEXT("Tex"), Tex);
 		M->SetScalarParameterValue(TEXT("UseTex"), 1.f);
 		return M;
@@ -604,10 +605,10 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 	// rear-view mirror (cabin "miror": x -0.11..0.11, y 1.14..1.19, rear face z -0.404)
 	// a glass laid exactly over a model's glass slot: just behind its rear face, a touch smaller than its frame
 	// lay the picture in the glass's own plane (same tilt as the real glass), a touch inside its frame
-	auto FitGlass = [&](const FM2GlassPlane& Gp, UTexture* Tex, const FVector& FallbackC, float FW, float FH) -> UStaticMeshComponent*
+	auto FitGlass = [&](const FM2GlassPlane& Gp, UTexture* Tex, const FVector& FallbackC, float FW, float FH, float Inset = 0.92f) -> UStaticMeshComponent*
 	{
 		if (!Gp.bValid) return Glass(FallbackC, FW, FH, Tex);
-		UStaticMeshComponent* Q = Glass(Gp.C, Gp.W * 0.94f / 100.f, Gp.H * 0.9f / 100.f, Tex);
+		UStaticMeshComponent* Q = Glass(Gp.C, Gp.W * Inset / 100.f, Gp.H * Inset / 100.f, Tex);
 		Q->SetRelativeRotation(FRotationMatrix::MakeFromZY(Gp.N, -Gp.Up).Rotator());
 		return Q;
 	};
@@ -619,7 +620,7 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 		const float Sx = i == 0 ? -1.f : 1.f;   // 0 = left, 1 = right
 		SideRT[i] = NewObject<UTextureRenderTarget2D>(this);
 		SideRT[i]->ClearColor = FLinearColor::Black;
-		SideRT[i]->InitAutoFormat(256, 160);
+		SideRT[i]->InitAutoFormat(512, 320);
 		SideRT[i]->UpdateResourceImmediate(true);
 		USceneCaptureComponent2D* C = NewObject<USceneCaptureComponent2D>(Player);
 		C->SetupAttachment(Root);
@@ -641,7 +642,7 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 		C->SetRelativeRotation(FRotator(-2.f, 180.f - Sx * 11.f, 0.f));   // looks back and a little outward
 		SideCap[i] = C;
 		// the left door mirror can't be seen from the right-hand seat: it is drawn on screen instead (HUD)
-		if (i == 1) FitGlass(SlotPlane(ShellMesh, TEXT("mirror"), Root, Eye, 1.f), SideRT[i], P(Sx * 0.922, 1.032, -0.686) + ShellOff, 0.17, 0.10);
+		if (i == 1) FitGlass(SlotPlane(ShellMesh, TEXT("mirror"), Root, Eye, 1.f), SideRT[i], P(Sx * 0.922, 1.032, -0.686) + ShellOff, 0.17, 0.10, 0.74f);
 	}
 	// reversing camera: on the centre screen (cabin "screen": x -0.153..-0.002, y 0.749..0.837, z -0.697) while in R
 	ReverseRT = NewObject<UTextureRenderTarget2D>(this);
@@ -660,6 +661,69 @@ void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(d
 	ReverseCap->ShowFlags.SetVolumetricFog(false);
 	ReverseCap->ShowFlags.SetLumenReflections(false);
 	ReverseCap->RegisterComponent();
+	// the panel under the windscreen (scuttle) is black plastic on a real car; on the shell it is body paint, which
+	// showed as an orange curve along the top of the dash. Overlay those body triangles in matte charcoal.
+	if (ShellMesh)
+	{
+		UStaticMesh* SM = ShellMesh->GetStaticMesh();
+		const FStaticMeshRenderData* RD = SM ? SM->GetRenderData() : nullptr;
+		const int32 GlassMat = SM ? SM->GetMaterialIndex(TEXT("glass_1")) : INDEX_NONE;
+		const int32 BodyMat = SM ? SM->GetMaterialIndex(TEXT("body")) : INDEX_NONE;
+		if (RD && RD->LODResources.Num() > 0 && GlassMat != INDEX_NONE && BodyMat != INDEX_NONE)
+		{
+			const FStaticMeshLODResources& LOD = RD->LODResources[0];
+			const FTransform CT = ShellMesh->GetComponentTransform(), RT = Root->GetComponentTransform();
+			auto ForTris = [&](int32 Mat, TFunctionRef<void(const FVector*)> Fn)
+			{
+				for (const FStaticMeshSection& S : LOD.Sections)
+				{
+					if (S.MaterialIndex != Mat) continue;
+					for (uint32 k = S.FirstIndex; k + 2 < S.FirstIndex + S.NumTriangles * 3; k += 3)
+					{
+						FVector T[3];
+						for (int32 j = 0; j < 3; ++j)
+							T[j] = RT.InverseTransformPosition(CT.TransformPosition(FVector(LOD.VertexBuffers.PositionVertexBuffer.VertexPosition(LOD.IndexBuffer.GetIndex(k + j)))));
+						Fn(T);
+					}
+				}
+			};
+			// windscreen bottom edge: lowest point of the forward-facing glass ahead of the driver
+			float ZBase = 1e9f, XBase = 0.f;
+			ForTris(GlassMat, [&](const FVector* T)
+			{
+				const FVector Nf = FVector::CrossProduct(T[1] - T[0], T[2] - T[0]).GetSafeNormal();
+				if ((T[0].X + T[1].X + T[2].X) / 3.f < Eye.X + 20.f || FMath::Abs(Nf.X) < 0.45f) return;
+				for (int32 j = 0; j < 3; ++j) if (T[j].Z < ZBase) { ZBase = T[j].Z; XBase = T[j].X; }
+			});
+			TArray<FVector> V, N; TArray<int32> I;
+			if (ZBase < 1e8f)
+				ForTris(BodyMat, [&](const FVector* T)
+				{
+					const FVector Cen = (T[0] + T[1] + T[2]) / 3.f;
+					FVector Nf = FVector::CrossProduct(T[1] - T[0], T[2] - T[0]).GetSafeNormal();
+					if (FVector::DotProduct(Nf, Eye - Cen) < 0.f) Nf = -Nf;
+					if (Nf.Z < 0.15f || FMath::Abs(Cen.Y) > 85.f) return;
+					if (Cen.Z < ZBase - 25.f || Cen.Z > ZBase + 6.f) return;
+					if (Cen.X < XBase - 40.f || Cen.X > XBase + 40.f) return;
+					const int32 B0 = V.Num();
+					for (int32 j = 0; j < 3; ++j) { V.Add(T[j] + Nf * 0.4f); N.Add(Nf); }
+					I.Add(B0); I.Add(B0 + 1); I.Add(B0 + 2); I.Add(B0); I.Add(B0 + 2); I.Add(B0 + 1);
+				});
+			if (I.Num() > 0)
+			{
+				UProceduralMeshComponent* Scuttle = NewObject<UProceduralMeshComponent>(Player);
+				Scuttle->SetupAttachment(Root);
+				Scuttle->RegisterComponent();
+				Scuttle->CreateMeshSection(0, V, I, N, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+				Scuttle->SetMaterial(0, AM2Road::MakeColorMaterial(Player, FLinearColor(0.03f, 0.03f, 0.032f), 0.8f, 0.f));
+				Scuttle->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Scuttle->SetCastShadow(false);
+				DashParts.Add(Scuttle);
+			}
+			UE_LOG(LogTemp, Log, TEXT("M2 scuttle: base z %.1f x %.1f, %d tris"), ZBase, XBase, I.Num() / 6);
+		}
+	}
+
 	// mounted in the boot lid above the number plate: tucked inside the body (near clip skips the panel around it),
 	// so the top of the rear bumper shows along the bottom of the picture like a real reversing camera
 	ReverseCap->SetRelativeLocation(P(0.0, 0.90, 2.08) + ShellOff);
@@ -690,8 +754,13 @@ void AM2Director::BuildCockpit()
 		C->SetupAttachment(Parent);
 		C->RegisterComponent();
 		C->SetVisibility(false);
-		const int32 Paint = C->GetMaterialIndex(TEXT("main_paint"));   // untextured body-colour trim -> charcoal
-		if (Paint != INDEX_NONE) C->SetMaterial(Paint, Trim);
+		// untextured body-colour trim -> charcoal: every slot of it (the dash top strip is one of several main_paint slots)
+		for (int32 Mi = 0; Mi < C->GetNumMaterials(); ++Mi)
+		{
+			const UMaterialInterface* MI = C->GetMaterial(Mi);
+			const FString SlotName = C->GetMaterialSlotNames().IsValidIndex(Mi) ? C->GetMaterialSlotNames()[Mi].ToString() : FString();
+			if (SlotName.StartsWith(TEXT("main_paint")) || (MI && MI->GetName().StartsWith(TEXT("main_paint")))) C->SetMaterial(Mi, Trim);
+		}
 		DashParts.Add(C);
 		return C;
 	};
@@ -759,10 +828,26 @@ void AM2Director::BuildCockpit()
 	// grip points on the rim at ten-to-two, in the wheel pivot's frame (they turn with the wheel)
 	const FVector Up = (FVector::UpVector - WheelAxis * FVector::DotProduct(FVector::UpVector, WheelAxis)).GetSafeNormal();
 	const FVector Right = FVector::CrossProduct(WheelAxis, Up).GetSafeNormal() * (FVector::DotProduct(FVector::CrossProduct(WheelAxis, Up), FVector::RightVector) < 0 ? -1.0 : 1.0);
+	// rim radius measured from the wheel model (half its width across the wheel), so the hands sit on the rim itself
+	double RimR = 19.0;
+	if (Wheel)
+	{
+		const FBox B = Wheel->GetBoundingBox();
+		const FTransform WT = W->GetRelativeTransform();
+		const FVector Cn = WT.TransformPosition(B.GetCenter());
+		double Mx = 0;
+		for (int32 c = 0; c < 8; ++c)
+		{
+			const FVector Corner((c & 1) ? B.Max.X : B.Min.X, (c & 2) ? B.Max.Y : B.Min.Y, (c & 4) ? B.Max.Z : B.Min.Z);
+			Mx = FMath::Max(Mx, FMath::Abs(FVector::DotProduct(WT.TransformPosition(Corner) - Cn, Right)));
+		}
+		if (Mx > 10.0 && Mx < 30.0) RimR = Mx - 1.6;   // centre of the rim's tube
+		UE_LOG(LogTemp, Log, TEXT("M2 wheel rim radius %.1f cm"), RimR);
+	}
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		const double Sg = Side == 0 ? -1.0 : 1.0, A = FMath::DegreesToRadians(8.0);
-		GripRel[Side] = (Right * Sg * FMath::Cos(A) + Up * FMath::Sin(A)) * 19.0;
+		const double Sg = Side == 0 ? -1.0 : 1.0, A = FMath::DegreesToRadians(20.0);   // a quarter-to-three grip, like a real driver
+		GripRel[Side] = (Right * Sg * FMath::Cos(A) + Up * FMath::Sin(A)) * RimR;
 	}
 
 	// the driver: Unreal's ready-rigged mannequin, head and legs hidden, arms posed by IK every frame
@@ -777,7 +862,7 @@ void AM2Director::BuildCockpit()
 		Driver->RegisterComponent();
 		Driver->SetRelativeRotation(FRotator(0, 90, 0));
 		const FVector HeadCS = Driver->GetBoneLocationByName(TEXT("head"), EBoneSpaces::ComponentSpace);
-		const FVector HeadTarget = CockpitEye + FVector(3, 0, -12);   // leaning a touch towards the wheel
+		const FVector HeadTarget = CockpitEye + FVector(12, 0, -13);   // shoulders forward enough that the hands reach the rim (head is hidden)
 		Driver->SetRelativeLocation(HeadTarget - FRotator(0, 90, 0).RotateVector(HeadCS));
 		Driver->SetBoneScaleByName(TEXT("neck_01"), FVector(0.001), EBoneSpaces::ComponentSpace);
 		Driver->SetBoneScaleByName(TEXT("thigh_l"), FVector(0.001), EBoneSpaces::ComponentSpace);
@@ -812,7 +897,7 @@ void AM2Director::UpdateArms()
 		const FVector AxisW = PivotW.TransformVectorNoScale(WheelAxis);   // towards the driver
 		const FVector UpW = CarQ.GetUpVector();
 		const FVector Tup = (UpW - AxisW * FVector::DotProduct(UpW, AxisW) - Out * FVector::DotProduct(UpW, Out)).GetSafeNormal(); // along the rim, towards 12
-		const FVector T = Grip - Tup * 6.0 + AxisW * 5.0 + Out * 2.5;     // wrist: just below and behind the grip, outside the rim
+		const FVector T = Grip - Tup * 4.0 + AxisW * 3.5 + Out * 2.0;     // wrist: just below and behind the grip, outside the rim
 		FVector D = T - S;
 		const double Dist = FMath::Clamp(D.Size(), 5.0, L1 + L2 - 0.1);
 		D = D.GetSafeNormal();

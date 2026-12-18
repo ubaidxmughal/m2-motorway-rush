@@ -513,6 +513,94 @@ void AM2Director::BuildCockpitClay()
 // First person in a real car interior: the Corolla's own textured cabin (right-hand drive, its fixed steering wheel
 // cut out), a leather wheel that turns with the steering, gloved hands gripping it at ten-to-two and arms that follow.
 // Positions are the browser game's OWN_COCKPIT.corolla values (web frame: x right, y up, -z forward, metres).
+void AM2Director::BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(double, double, double)> P)
+{
+	USceneComponent* Root = Player->GetRootComponent();
+	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (!Plane) return;
+	auto MirrorMat = [this](UTexture* Tex)
+	{
+		// M_M2Surface: emissive = Color * Tex * Emissive, so a dim lit base plus a self-lit picture
+		UMaterialInstanceDynamic* M = AM2Road::MakeColorMaterial(this, FLinearColor(0.16f, 0.16f, 0.17f), 0.15f, 0.f, 5.4f);
+		M->SetTextureParameterValue(TEXT("Tex"), Tex);
+		M->SetScalarParameterValue(TEXT("UseTex"), 1.f);
+		return M;
+	};
+	// glass: centre and size (m) from the models; faces the driver's eye; X scale negative = mirrored picture
+	auto Glass = [&](const FVector& Centre, float WidthM, float HeightM, UTexture* Tex) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* G = NewObject<UStaticMeshComponent>(Player);
+		G->SetStaticMesh(Plane);
+		G->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		G->SetCastShadow(false);
+		G->SetupAttachment(Root);
+		G->RegisterComponent();
+		const FVector N = (Eye - Centre).GetSafeNormal();
+		G->SetRelativeLocation(Centre);
+		// plane: U runs along local X, V along local Y. X = horizontal (flipped: a mirror), Y = down, Z = towards the eye
+		G->SetRelativeRotation(FRotationMatrix::MakeFromZY(N, -FVector::UpVector).Rotator());
+		G->SetRelativeScale3D(FVector(-WidthM, HeightM, 1.f));
+		G->SetMaterial(0, MirrorMat(Tex));
+		G->SetVisibility(false);
+		DashParts.Add(G);
+		MirrorGlass.Add(G);
+		return G;
+	};
+	// rear-view mirror (cabin "miror": x -0.11..0.11, y 1.14..1.19, rear face z -0.404)
+	Glass(P(0.0015, 1.1665, -0.398), 0.215, 0.052, MirrorRT);
+	// door mirrors (shell "mirror": |x| 0.83..1.01, y 0.98..1.09, rear face z -0.695), shell sits at +1.8 / +4.4 / -3.6 cm
+	const FVector ShellOff(1.8, 4.4, -3.6);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const float Sx = i == 0 ? -1.f : 1.f;   // 0 = left, 1 = right
+		SideRT[i] = NewObject<UTextureRenderTarget2D>(this);
+		SideRT[i]->ClearColor = FLinearColor::Black;
+		SideRT[i]->InitAutoFormat(256, 160);
+		SideRT[i]->UpdateResourceImmediate(true);
+		USceneCaptureComponent2D* C = NewObject<USceneCaptureComponent2D>(Player);
+		C->SetupAttachment(Root);
+		C->TextureTarget = SideRT[i];
+		C->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+		C->FOVAngle = 42;
+		C->bCaptureEveryFrame = false;
+		C->bCaptureOnMovement = false;
+		C->bAlwaysPersistRenderingState = true;
+		C->HiddenActors.Add(Player);
+		C->ShowFlags.SetDynamicShadows(false);
+		C->ShowFlags.SetMotionBlur(false);
+		C->ShowFlags.SetVolumetricFog(false);
+		C->ShowFlags.SetLumenGlobalIllumination(false);
+		C->ShowFlags.SetLumenReflections(false);
+		C->ShowFlags.SetAmbientOcclusion(false);
+		C->RegisterComponent();
+		C->SetRelativeLocation(P(Sx * 1.06, 1.03, -0.72) + ShellOff);
+		C->SetRelativeRotation(FRotator(-2.f, 180.f - Sx * 11.f, 0.f));   // looks back and a little outward
+		SideCap[i] = C;
+		// the left door mirror can't be seen from the right-hand seat: it is drawn on screen instead (HUD)
+		if (i == 1) Glass(P(Sx * 0.922, 1.032, -0.686) + ShellOff, 0.17, 0.10, SideRT[i]);
+	}
+	// reversing camera: on the centre screen (cabin "screen": x -0.153..-0.002, y 0.749..0.837, z -0.697) while in R
+	ReverseRT = NewObject<UTextureRenderTarget2D>(this);
+	ReverseRT->ClearColor = FLinearColor::Black;
+	ReverseRT->InitAutoFormat(320, 188);
+	ReverseRT->UpdateResourceImmediate(true);
+	ReverseCap = NewObject<USceneCaptureComponent2D>(Player);
+	ReverseCap->SetupAttachment(Root);
+	ReverseCap->TextureTarget = ReverseRT;
+	ReverseCap->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+	ReverseCap->FOVAngle = 120;
+	ReverseCap->bCaptureEveryFrame = false;
+	ReverseCap->bCaptureOnMovement = false;
+	ReverseCap->bAlwaysPersistRenderingState = true;
+	ReverseCap->ShowFlags.SetMotionBlur(false);
+	ReverseCap->ShowFlags.SetVolumetricFog(false);
+	ReverseCap->ShowFlags.SetLumenReflections(false);
+	ReverseCap->RegisterComponent();
+	ReverseCap->SetRelativeLocation(P(0.0, 0.95, 2.25) + ShellOff);   // above the rear number plate
+	ReverseCap->SetRelativeRotation(FRotator(-32.f, 180.f, 0.f));
+	ReverseScreen = Glass(P(-0.0775, 0.793, -0.690), 0.150, 0.088, ReverseRT);
+}
+
 void AM2Director::BuildCockpit()
 {
 	// ready-made right-hand-drive Corolla E180 cabin + its own steering wheel (tools/export-unreal-interior.mjs):
@@ -585,6 +673,7 @@ void AM2Director::BuildCockpit()
 	CabinLight->SetVisibility(false);
 
 	CockpitEye = P(0.359, 1.11, 0.0);   // seated a touch lower: more road, less roof
+	BuildCockpitMirrors(CockpitEye, P);
 	const FVector WheelC = P(0.3591, 0.8386, -0.553);
 	WheelAxis = FVector(-0.9717, -0.0331, 0.2340).GetSafeNormal();   // towards the driver
 	WheelPivot = NewObject<USceneComponent>(Player);
@@ -828,7 +917,7 @@ void AM2Director::UpdateCamera(float RealDt)
 
 	// first person: show the interior, hide the car's outside; turn the wheel with the steering
 	const bool bCockpit = CamMode == EM2Cam::Cockpit;
-	for (UPrimitiveComponent* C : DashParts) if (C) C->SetVisibility(bCockpit);
+	for (UPrimitiveComponent* C : DashParts) if (C && C != ReverseScreen) C->SetVisibility(bCockpit);
 	if (CabinLight && CabinLight->IsVisible() != bCockpit) CabinLight->SetVisibility(bCockpit);
 	if (UCameraComponent* Cam = ViewCam ? ViewCam->GetCameraComponent() : nullptr)
 	{
@@ -868,8 +957,14 @@ void AM2Director::UpdateCamera(float RealDt)
 
 	if (MirrorCap)
 	{
-		const bool bShow = ShowMirror();
+		const bool bShow = ShowMirror() || CamMode == EM2Cam::Cockpit;
 		MirrorCap->bCaptureEveryFrame = bShow;
+		if (CamMode == EM2Cam::Cockpit && SideCap[0] && SideCap[1])
+			SideCap[(MirrorFrame++) & 1]->CaptureScene();   // each door mirror at half rate
+		// reversing camera on the dash screen while in R
+		const bool bRev = CamMode == EM2Cam::Cockpit && Move && Move->GetCurrentGear() < 0;
+		if (ReverseScreen && ReverseScreen->IsVisible() != bRev) ReverseScreen->SetVisibility(bRev);
+		if (bRev && ReverseCap) ReverseCap->CaptureScene();
 		if (bShow)
 		{
 			FRotator MR = (CarT.GetRotation() * FRotator(-4, 180, 0).Quaternion()).Rotator();

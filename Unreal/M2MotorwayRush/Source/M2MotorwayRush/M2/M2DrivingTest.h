@@ -145,6 +145,10 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> YardParts;    // pad, walls, ground: built once
+	// realism: automatic-gearbox creep and a yard speed governor
+	float CreepSet = 0.f;
+	void UpdateCreep(class UChaosWheeledVehicleMovementComponent* M);
+	void AddParkedCar(const TCHAR* Key, float LengthM, double X, double Z, float YawDeg);
 
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> TrackParts;        // lines, zones, labels, barriers: rebuilt per test

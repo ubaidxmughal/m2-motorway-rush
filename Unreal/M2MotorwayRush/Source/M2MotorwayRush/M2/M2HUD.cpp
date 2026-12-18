@@ -33,6 +33,19 @@ void AM2HUD::Bar(float X, float Y, float W, float H, float Fill, const FLinearCo
 	Panel(X + 2, Y + 2, (W - 4) * FMath::Clamp(Fill, 0.f, 1.f), H - 4, C);
 }
 
+	// left door mirror (cockpit): a mirror-shaped inset at the left edge, like glancing at the left mirror
+void AM2HUD::DrawLeftMirror(AM2Director* D)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY; U = H / 1080.f;
+	if (UTextureRenderTarget2D* LM = D->GetLeftMirror())
+	{
+		const float MW = 300 * U, MH = 188 * U, MX = 24 * U, MYp = H * 0.40f;
+		Panel(MX - 6 * U, MYp - 6 * U, MW + 12 * U, MH + 12 * U, FLinearColor(0.03f, 0.03f, 0.03f, 0.96f));
+		DrawTexture(LM, MX, MYp, MW, MH, 1.f, 0.f, -1.f, 1.f);
+		Text(TEXT("L"), MX + 10 * U, MYp + 6 * U, FLinearColor(1, 1, 1, 0.6f), 0.8f);
+	}
+}
+
 void AM2HUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -50,6 +63,7 @@ void AM2HUD::DrawHUD()
 	if (D->bTestMode)
 	{
 		if (D->DrivingTest) D->DrivingTest->DrawHUD(this, Canvas);
+		DrawLeftMirror(D);
 		return;
 	}
 
@@ -198,12 +212,13 @@ void AM2HUD::DrawRace(AM2Director* D)
 	}
 
 	// rear-view mirror (top centre, flipped like a real mirror)
-	if (D->ShowMirror())
+	if (D->ShowScreenMirror())
 	{
 		const float MW = 460 * U, MH = 135 * U, MX = W * 0.5f - MW * 0.5f, MYp = 12 * U;
 		Panel(MX - 5 * U, MYp - 5 * U, MW + 10 * U, MH + 10 * U, FLinearColor(0.02f, 0.02f, 0.02f, 0.95f));
 		DrawTexture(D->GetMirrorTexture(), MX, MYp, MW, MH, 1.f, 0.f, -1.f, 1.f);
 	}
+	DrawLeftMirror(D);
 	if (D->bAtPump) DrawPump(D);
 	else if (D->bOutOfFuel && FMath::Abs(D->PlayerSpeed) < 1.5f)
 		Text(TEXT("Out of fuel:  press T to call a tow to the next service area (Rs 3,500)"), W * 0.5f, H * 0.62f, FLinearColor(1, 0.8f, 0.3f), 1.4f, true);
@@ -222,11 +237,11 @@ void AM2HUD::DrawRace(AM2Director* D)
 		for (int32 i = 0; i < 5; ++i)
 		{
 			const FLinearColor Col = i < D->Stars ? (bFlash ? FLinearColor(1, 0.1f, 0.1f) : FLinearColor(0.2f, 0.4f, 1)) : FLinearColor(0.2f, 0.2f, 0.2f, 0.6f);
-			const float SY = D->ShowMirror() ? 185.f : 50.f;
+			const float SY = D->ShowScreenMirror() ? 185.f : 50.f;
 			FCanvasNGonItem Star(FVector2D(W * 0.5f - 100 * U + i * 50 * U, SY * U), FVector2D(18 * U, 18 * U), 5, Col);
 			Canvas->DrawItem(Star);
 		}
-		Text(TEXT("MOTORWAY POLICE"), W * 0.5f, (D->ShowMirror() ? 213.f : 78.f) * U, FLinearColor(1, 1, 1), 1.0f, true);
+		Text(TEXT("MOTORWAY POLICE"), W * 0.5f, (D->ShowScreenMirror() ? 213.f : 78.f) * U, FLinearColor(1, 1, 1), 1.0f, true);
 	}
 
 	// warnings

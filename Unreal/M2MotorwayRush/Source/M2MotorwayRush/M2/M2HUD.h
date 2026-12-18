@@ -25,6 +25,7 @@ private:
 	void DrawResults(AM2Director* D);
 	void DrawPause(AM2Director* D);
 	void DrawPump(AM2Director* D);
+	void DrawLeftMirror(AM2Director* D);
 
 	TWeakObjectPtr<AM2Director> Director;
 	float U = 1.f;   // UI scale

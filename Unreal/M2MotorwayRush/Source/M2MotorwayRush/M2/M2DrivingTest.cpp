@@ -187,7 +187,24 @@ void AM2DrivingTest::BuildYard()
 	// test-space yard: browser game clamps the car to x +-25.5, z +-20.5; walls just outside
 	const double HX = 27.0 * Fit * 100.0, HZ = 22.0 * Fit * 100.0;
 	// asphalt pad (the car drives on this one), concrete apron, then dry fields to the horizon
-	AddBox(Origin + FVector(0, 0, -20), FVector(HZ * 2, HX * 2, 40), 0, Mat(Asphalt, 0.92f), true, false)->SetCastShadow(false);
+	AddBox(Origin + FVector(0, 0, -20), FVector(HZ * 2, HX * 2, 40), 0, Mat(FLinearColor(0.13f, 0.13f, 0.13f), 0.95f), true, false)->SetCastShadow(false);
+	// the yard surface: cast concrete slabs with dark joints and slightly different shades, like a real DLIMS yard
+	{
+		const double Slab = 500.0, Gap = 4.0;
+		const int32 NX = FMath::CeilToInt(HX * 2 / Slab), NZ = FMath::CeilToInt(HZ * 2 / Slab);
+		FRandomStream Rng(77);
+		TArray<UMaterialInstanceDynamic*> Shades;
+		for (int32 k = 0; k < 4; ++k)
+			Shades.Add(AM2Road::MakeTexturedMaterial(this, TEXT("/Game/M2/Textures/concrete.concrete"), FLinearColor(0.78f, 0.76f, 0.72f) * (0.86f + 0.05f * k), 0.85f));
+		for (int32 ix = 0; ix < NX; ++ix)
+			for (int32 iz = 0; iz < NZ; ++iz)
+			{
+				const double SlabY = -HX + (ix + 0.5) * Slab, SlabX = -HZ + (iz + 0.5) * Slab;
+				const double SY = FMath::Min(Slab, HX - (SlabY - Slab * 0.5)) - Gap, SX = FMath::Min(Slab, HZ - (SlabX - Slab * 0.5)) - Gap;
+				if (SX <= 10 || SY <= 10) continue;
+				AddBox(Origin + FVector(SlabX, SlabY, -0.5), FVector(SX, SY, 1.2), 0, Shades[Rng.RandRange(0, 3)], false, false)->SetCastShadow(false);
+			}
+	}
 	AddBox(Origin + FVector(0, 0, -26), FVector(HZ * 2 + 6000, HX * 2 + 6000, 40), 0, Mat(FLinearColor(0.32f, 0.31f, 0.29f), 0.9f), true, false)->SetCastShadow(false);
 	AddBox(Origin + FVector(0, 0, -60), FVector(400000, 400000, 100), 0, Mat(FLinearColor(0.2f, 0.19f, 0.09f), 0.95f), true, false)->SetCastShadow(false);
 	// plastered yard walls with a brick cap
@@ -459,6 +476,11 @@ void AM2DrivingTest::BuildTrack()
 	}
 	}
 
+	// candidates waiting their turn, parked along the side wall
+	AddParkedCar(TEXT("mehran_hd"), 3.4f, 21.0, -15.0, 90.f);
+	AddParkedCar(TEXT("alto"), 3.5f, 21.0, -10.5, 90.f);
+	AddParkedCar(TEXT("corolla_hd"), 4.6f, 21.0, -5.5, 90.f);
+
 	// examiner's booth beside the track
 	const FTestDef& TD = Test();
 	const double EX = TD.ExaminerX + FMath::Sign(TD.ExaminerX) * 0.6;
@@ -471,6 +493,43 @@ void AM2DrivingTest::BuildTrack()
 // ------------------------------------------------------------------------------------------------
 // Open / close / input
 // ------------------------------------------------------------------------------------------------
+
+void AM2DrivingTest::AddParkedCar(const TCHAR* Key, float LengthM, double X, double Z, float YawDeg)
+{
+	UStaticMesh* Mesh = M2Load<UStaticMesh>(*FString::Printf(TEXT("/Game/M2/Models/web/%s/%s.%s"), Key, Key, Key));
+	if (!Mesh) return;
+	USceneComponent* Holder = NewObject<USceneComponent>(this);
+	Holder->SetupAttachment(RootComponent);
+	Holder->RegisterComponent();
+	Holder->SetWorldLocationAndRotation(ToWorld(X, Z, 0), FRotator(0, YawDeg, 0));
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->bDisallowNanite = true;
+	C->SetStaticMesh(Mesh);
+	C->SetupAttachment(Holder);
+	C->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	C->RegisterComponent();
+	AM2Road::FitToLength(C, Mesh->GetBoundingBox(), LengthM, 180.f);
+	TrackParts.Add(Holder);
+	TrackParts.Add(C);
+}
+
+// An automatic car creeps at idle (about 5 km/h) with no pedal pressed, and the yard is a walking-pace place:
+// past ~22 km/h the throttle is cut. Pedal input from the pawn always wins over the creep.
+void AM2DrivingTest::UpdateCreep(UChaosWheeledVehicleMovementComponent* M)
+{
+	if (!M) return;
+	const float Kmh = FMath::Abs(M->GetForwardSpeed()) * 0.036f;
+	const float Thr = M->GetThrottleInput(), Brk = M->GetBrakeInput();
+	const bool bMine = FMath::IsNearlyEqual(Thr, CreepSet, 0.001f) && CreepSet > 0.f;
+	const bool bPedal = (Thr > 0.001f && !bMine) || Brk > 0.001f || M->GetHandbrakeInput();
+	if (!bPedal && M->GetCurrentGear() > 0)
+	{
+		CreepSet = Kmh < 5.f ? 0.16f : 0.f;
+		M->SetThrottleInput(CreepSet);
+	}
+	else if (bMine) { CreepSet = 0.f; }
+	if (Kmh > 22.f && Thr > 0.f) M->SetThrottleInput(0.f);
+}
 
 void AM2DrivingTest::MeasureCar()
 {
@@ -1029,6 +1088,7 @@ void AM2DrivingTest::Tick(float DeltaSeconds)
 		{
 			Elapsed += Dt;
 			StepRules(Dt);
+			UpdateCreep(M);
 		}
 		// reversing alarm
 		if (M && M->GetCurrentGear() < 0 && Phase == EM2TestPhase::Running)
@@ -1153,7 +1213,7 @@ void AM2DrivingTest::DrawRunning()
 	}
 
 	// rear-view mirror (top centre, flipped like a real mirror)
-	if (Director && Director->ShowMirror())
+	if (Director && Director->ShowScreenMirror())
 	{
 		const float MW = 460 * U, MH = 135 * U, MX = W * 0.5f - MW * 0.5f, MYp = 12 * U;
 		Panel(MX - 5 * U, MYp - 5 * U, MW + 10 * U, MH + 10 * U, FLinearColor(0.02f, 0.02f, 0.02f, 0.95f));

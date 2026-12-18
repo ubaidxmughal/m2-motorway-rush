@@ -102,6 +102,9 @@ public:
 	bool bMirrorOn = true;
 	static const TCHAR* CamName(EM2Cam M);
 	class UTextureRenderTarget2D* GetMirrorTexture() const { return MirrorRT; }
+	/** left door mirror, drawn on screen in the cockpit (it is out of sight from the right-hand seat) */
+	class UTextureRenderTarget2D* GetLeftMirror() const { return CamMode == EM2Cam::Cockpit ? SideRT[0].Get() : nullptr; }
+	bool ShowScreenMirror() const { return ShowMirror() && CamMode != EM2Cam::Cockpit; }   // the cockpit has real mirrors
 	bool ShowMirror() const { return bMirrorOn && MirrorRT && CamMode != EM2Cam::TV && (State != EM2RaceState::Menu || bTestMode); }   // [DrivingTest] mirror in the yard too
 
 	// --- pause menu / options ---
@@ -324,6 +327,15 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<class UTextureRenderTarget2D> MirrorRT;
+	// real mirrors in the cockpit: live views on the rear-view and both door-mirror glasses
+	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> SideCap[2];
+	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> SideRT[2];
+	UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> MirrorGlass;
+	int32 MirrorFrame = 0;
+	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> ReverseCap;
+	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> ReverseRT;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> ReverseScreen;
+	void BuildCockpitMirrors(const FVector& Eye, TFunctionRef<FVector(double, double, double)> P);
 
 	UPROPERTY()
 	TArray<TObjectPtr<class USpotLightComponent>> Headlights;

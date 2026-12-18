@@ -212,13 +212,13 @@ void AM2Director::OnFuelModeKey()
 void AM2Director::OnUp()
 {
 	if (bPaused) { PauseIndex = (PauseIndex + (int32)EM2PauseItem::Count - 1) % (int32)EM2PauseItem::Count; Play2D(TEXT("beep"), 0.25f, 1.4f); return; }
-	if (State == EM2RaceState::Menu) RouteIndex = (RouteIndex + Routes.Num() - 1) % Routes.Num();
+	if (State == EM2RaceState::Menu && !bTestMode) RouteIndex = (RouteIndex + Routes.Num() - 1) % Routes.Num();   // [DrivingTest] arrows drive in the yard
 }
 
 void AM2Director::OnDown()
 {
 	if (bPaused) { PauseIndex = (PauseIndex + 1) % (int32)EM2PauseItem::Count; Play2D(TEXT("beep"), 0.25f, 1.4f); return; }
-	if (State == EM2RaceState::Menu) RouteIndex = (RouteIndex + 1) % Routes.Num();
+	if (State == EM2RaceState::Menu && !bTestMode) RouteIndex = (RouteIndex + 1) % Routes.Num();   // [DrivingTest]
 }
 
 void AM2Director::OnLeft()  { if (bPaused) PauseActivate(-1); }
@@ -719,6 +719,7 @@ void AM2Director::UpdateCamera(float RealDt)
 {
 	if (!Player) return;
 	if (!ViewCam) { SetupCamera(); if (!ViewCam) return; }
+	if (bTestMode && CamMode == EM2Cam::TV) CamMode = EM2Cam::Chase;   // [DrivingTest] no roadside TV spots in the yard
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
 	if (PC && PC->GetViewTarget() != ViewCam) PC->SetViewTarget(ViewCam);
 
@@ -758,8 +759,9 @@ void AM2Director::UpdateCamera(float RealDt)
 		const bool bFar = CamMode == EM2Cam::FarChase;
 		ChaseYaw += FMath::FindDeltaAngleDegrees(ChaseYaw, CarRot.Yaw) * FMath::Min(1.f, Dt * 6.f);
 		ChasePitch = FMath::FInterpTo(ChasePitch, CarRot.Pitch * 0.6f, Dt, 4.f);
-		const float Dist = (bFar ? 1050.f : 600.f) + SpeedF * 70.f;
-		const float H = bFar ? 360.f : 200.f;
+		float Dist = (bFar ? 1050.f : 600.f) + SpeedF * 70.f;
+		float H = bFar ? 360.f : 200.f;
+		if (bTestMode) { H += TestCamLift; Dist = FMath::Max(140.f, Dist - TestCamLift * 0.3f); }   // [DrivingTest] higher view over the yard (Z)
 		const FRotator Orbit(0, ChaseYaw + LookYaw, 0);
 		Loc = CarLoc + Orbit.RotateVector(FVector(-Dist, 0, H));
 		Loc.Z -= FMath::Sin(FMath::DegreesToRadians(ChasePitch)) * Dist;
@@ -950,7 +952,7 @@ void AM2Director::OnPumpKey(int32 Item)
 		const int32 Rs = FMath::RoundToInt(Damage * 12000);
 		if (Rs <= 0) { Message(TEXT("Car is fine")); return; }
 		if (Wallet < Rs) { Message(TEXT("Not enough rupees for the workshop")); return; }
-		Damage = 0; Pay(Rs);
+		Damage = 0; bDamageWarned = false; ApplyDamageToHandling(); Pay(Rs);
 		Message(FString::Printf(TEXT("Workshop repair  -  Rs %d"), Rs), FLinearColor(0.5f, 1, 0.5f), 3.f);
 		break;
 	}

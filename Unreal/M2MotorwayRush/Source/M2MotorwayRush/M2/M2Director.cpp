@@ -2,6 +2,7 @@
 #include "M2Director.h"
 #include "M2Road.h"
 #include "M2Animal.h"
+#include "M2DrivingTest.h"   // [DrivingTest]
 #include "M2MotorwayRushPawn.h"
 #include "WheeledVehiclePawn.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
@@ -138,6 +139,7 @@ void AM2Director::BindKeys()
 	InputComponent->BindKey(EKeys::Gamepad_FaceButton_Top, IE_Pressed, this, &AM2Director::OnNitroDown);
 	InputComponent->BindKey(EKeys::Gamepad_FaceButton_Top, IE_Released, this, &AM2Director::OnNitroUp);
 	InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &AM2Director::OnEnter);
+	InputComponent->BindKey(EKeys::L, IE_Pressed, this, &AM2Director::OnDrivingTestKey);   // [DrivingTest]
 	BindExtraKeys();
 }
 
@@ -218,7 +220,7 @@ void AM2Director::StartRoute(int32 Index)
 	if (Road) Road->BuildAround(S0);
 	TeleportPlayer(S0, -8.1);
 
-	Score = 0; Combo = 0; ComboTimer = 0; CloseCalls = 0; Nitro = 0.5f; Damage = 0; Stars = 0;
+	Score = 0; Combo = 0; ComboTimer = 0; CloseCalls = 0; Nitro = 0.5f; Damage = 0; Stars = 0; bDamageWarned = false; ApplyDamageToHandling();
 	FinesThisRace = 0; bCrashedThisRace = false; RaceTime = 0; Offences.Reset(); Messages.Reset();
 	GraceTimer = 8; DogTimer = Rng.FRandRange(12, 25); PatrolTimer = Rng.FRandRange(35, 70);
 	SightLost = 0; ChaseSeen = 0; GhostTimer = 0; TotalledTimer = 0; SlowMoTimer = 0;
@@ -305,6 +307,46 @@ void AM2Director::OnPullOver()
 void AM2Director::OnNitroDown() { bNitroHeld = true; }
 void AM2Director::OnNitroUp() { bNitroHeld = false; }
 
+// [DrivingTest] ----------------------------------------------------------------------------------
+void AM2Director::OnDrivingTestKey()
+{
+	if (bPaused || bTestMode || State != EM2RaceState::Menu) return;
+	if (!Player) FindPlayer();
+	if (!Player) return;
+	if (!DrivingTest)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		DrivingTest = GetWorld()->SpawnActor<AM2DrivingTest>(AM2DrivingTest::StaticClass(), FTransform::Identity, P);
+		if (!DrivingTest) return;
+	}
+	SetTestMode(true);
+	DrivingTest->Open(this);
+}
+
+void AM2Director::SetTestMode(bool bOn)
+{
+	bTestMode = bOn;
+	ClearWorld();
+	Messages.Reset();
+	bNitroHeld = false;
+	SlowMoT = 0.f;
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	State = EM2RaceState::Menu;
+	if (bOn)
+	{
+		if (CamMode == EM2Cam::TV) CamMode = EM2Cam::Chase;
+		return;
+	}
+	TestCamLift = 0.f;
+	// back to the motorway title screen, car parked at the start
+	const double S0 = RouteStartS();
+	if (Road) Road->BuildAround(S0);
+	TeleportPlayer(S0, -8.1);
+	if (Move) Move->SetParked(true);
+}
+// [DrivingTest] end ------------------------------------------------------------------------------
+
 // ------------------------------------------------------------------------------------------------
 // Tick
 // ------------------------------------------------------------------------------------------------
@@ -321,7 +363,32 @@ void AM2Director::Tick(float DeltaSeconds)
 		if (SlowMoT <= 0.f || bPaused) { SlowMoT = 0.f; UGameplayStatics::SetGlobalTimeDilation(this, 1.f); }
 	}
 	if (bPaused) return;
+	// [DrivingTest] the yard runs its own rules (AM2DrivingTest): no traffic, police, fuel or scoring while it is open
+	if (bTestMode)
+	{
+		PlayerSpeed = Move ? Move->GetForwardSpeed() / 100.f : 0.f;
+		if (Move) { Gear = Move->GetCurrentGear(); Rpm = Move->GetEngineRotationSpeed(); }
+		for (int32 i = Messages.Num() - 1; i >= 0; --i)
+		{
+			Messages[i].Time += DeltaSeconds;
+			if (Messages[i].Time > Messages[i].Duration) Messages.RemoveAt(i);
+		}
+		UpdateAudio(Dt);
+		return;
+	}
 	if (bCrashTest && State == EM2RaceState::Racing) UpdateCrashTest(Dt);
+	if (HitSettle > 0.f)
+	{
+		// box-shaped traffic bodies act like ramps; real cars ride over each other only in huge crashes
+		HitSettle -= Dt;
+		UPrimitiveComponent* PM = Player->GetMesh();
+		FVector Vel = PM->GetPhysicsLinearVelocity();
+		if (Vel.Z > 150.f) { Vel.Z = 150.f; PM->SetPhysicsLinearVelocity(Vel); }
+		FVector Ang = PM->GetPhysicsAngularVelocityInDegrees();
+		const FVector Up = PM->GetUpVector();
+		const FVector Roll = Ang - Up * FVector::DotProduct(Ang, Up);   // pitch/roll part
+		if (Roll.Size() > 60.f) PM->SetPhysicsAngularVelocityInDegrees(Ang - Roll * (1.f - 60.f / Roll.Size()));
+	}
 	UpdateFuel(Dt);
 
 	for (int32 i = Messages.Num() - 1; i >= 0; --i)
@@ -1048,6 +1115,13 @@ FVector AM2Director::CrashDeltaV(AM2Car* Car, const FVector& PV, const FVector& 
 }
 
 // metal is pushed from the impact toward the car's middle (kept mostly level)
+// Forza "simulation" style: a battered car loses power (engine) and some top speed
+void AM2Director::ApplyDamageToHandling()
+{
+	// power loss itself is applied every frame from Damage (see the fuel/torque update)
+	if (Damage > 0.6f && !bDamageWarned) { bDamageWarned = true; Message(TEXT("ENGINE DAMAGED"), FLinearColor(1, 0.5f, 0.1f), 2.f); }
+}
+
 FVector AM2Director::DentDir(AM2Car* Car, const FVector& At) const
 {
 	FVector D = Car->GetActorLocation() - At; D.Z *= 0.25f;
@@ -1161,7 +1235,8 @@ void AM2Director::OnPlayerHit(UPrimitiveComponent* HitComp, AActor* OtherActor, 
 		if (Car->bIsPolice && !Car->bWreck) AddOffence(TEXT("Hitting a police car"), 8000, FMath::Max(3, Stars));
 		if (Impact > 2.8f * Limit && PlayerSpeed > 26.f)
 		{
-			Car->BecomeWreck(CrashDeltaV(Car, PV, CV) + FVector(0, 0, 250), Hit.ImpactPoint);
+			Car->BecomeWreck(CrashDeltaV(Car, PV, CV) + FVector(0, 0, 120), Hit.ImpactPoint);
+			HitSettle = 1.2f;
 			CamShake = FMath::Max(CamShake, 1.f);
 			CrashFX(Hit.ImpactPoint, N, (PV + CV) * 0.5f, Impact);
 			Car->Dent(Hit.ImpactPoint, DentDir(Car, Hit.ImpactPoint), Impact);
@@ -1174,13 +1249,15 @@ void AM2Director::OnPlayerHit(UPrimitiveComponent* HitComp, AActor* OtherActor, 
 		else if (Impact > 0.55f * Limit)
 		{
 			Damage = FMath::Min(1.f, Damage + 0.06f + FMath::Min(0.12f, Impact * 0.008f));
+			ApplyDamageToHandling();
 			Combo = 0;
 			Play2D(TEXT("crash"), FMath::Clamp(Impact / 20.f, 0.4f, 1.f));
 			const float Side = Car->X > PlayerX ? 1.f : -1.f;
 			const float Spin = Side * (PlayerS < Car->S ? 1.f : -1.f);   // shoved at the back -> the tail swings out
 			// a real hit makes the other car a physics body: it carries its speed and takes the blow where it landed
 			// any proper hit: both cars go physical, bits fly off, your car gets jolted round
-			Car->BecomeWreck(CrashDeltaV(Car, PV, CV) + FVector(0, 0, 40), Hit.ImpactPoint);
+			Car->BecomeWreck(CrashDeltaV(Car, PV, CV), Hit.ImpactPoint);
+			HitSettle = 1.2f;
 			CamShake = FMath::Max(CamShake, FMath::Clamp(Impact / 15.f, 0.5f, 1.f));
 			CrashFX(Hit.ImpactPoint, N, (PV + CV) * 0.5f, Impact);
 			Car->Dent(Hit.ImpactPoint, DentDir(Car, Hit.ImpactPoint), Impact);
@@ -1188,8 +1265,9 @@ void AM2Director::OnPlayerHit(UPrimitiveComponent* HitComp, AActor* OtherActor, 
 			if (Impact > 1.6f * Limit && PlayerSpeed > 18.f) StartSlowMo(0.35f, 0.4f);
 			{
 				UPrimitiveComponent* PM = Player->GetMesh();
-				PM->AddAngularImpulseInDegrees(FVector(0, 0, -Spin * FMath::Min(Impact, 25.f) * 4.f), NAME_None, true);
-				PM->AddImpulse(-N * FMath::Min(Impact, 25.f) * 18.f, NAME_None, true);
+				const FVector Nh = FVector(N.X, N.Y, 0.f).GetSafeNormal();   // shove is level: a hit pushes, it doesn't launch
+				PM->AddAngularImpulseInDegrees(FVector(0, 0, -Spin * FMath::Min(Impact, 25.f) * 3.f), NAME_None, true);
+				PM->AddImpulse(-Nh * FMath::Min(Impact, 25.f) * 12.f, NAME_None, true);
 			}
 			if (Stars == 0 && !Car->bIsPolice) AddOffence(TEXT("Reckless driving"), 5000, 2);
 			Message(TEXT("HIT!"), FLinearColor(1, 0.4f, 0.2f), 1.2f);

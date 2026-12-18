@@ -2,6 +2,7 @@
 #include "M2HUD.h"
 #include "M2Director.h"
 #include "M2Road.h"
+#include "M2DrivingTest.h"   // [DrivingTest]
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -44,6 +45,13 @@ void AM2HUD::DrawHUD()
 		if (!Director.IsValid()) return;
 	}
 	AM2Director* D = Director.Get();
+
+	// [DrivingTest] the test yard draws its own HUD (M2DrivingTest.cpp)
+	if (D->bTestMode)
+	{
+		if (D->DrivingTest) D->DrivingTest->DrawHUD(this, Canvas);
+		return;
+	}
 
 	// camera flash
 	if (D->CameraFlash > 0) Panel(0, 0, Canvas->ClipX, Canvas->ClipY, FLinearColor(1, 1, 1, D->CameraFlash * 0.7f));
@@ -131,6 +139,7 @@ void AM2HUD::DrawMenu(AM2Director* D)
 	Text(FString::Printf(TEXT("Wallet  Rs %d"), D->Wallet), W * 0.5f, Y + 150 * U, FLinearColor(0.5f, 1, 0.5f), 1.4f, true);
 	const float Pulse = 0.6f + 0.4f * FMath::Sin(Clock * 4.f);
 	Text(TEXT("Press ENTER to ride"), W * 0.5f, Y + 210 * U, FLinearColor(1, 1, 1, Pulse), 2.f, true, true);
+	Text(TEXT("L   Driving test yard  (DLIMS L-shape, parking, slalom, 3-point turn)"), W * 0.5f, Y + 275 * U, FLinearColor(0.6f, 1, 0.7f), 1.3f, true);   // [DrivingTest]
 	Text(TEXT("W/S or arrows: gas/brake   A/D: steer   Space: handbrake   Shift/N: nitro   H: horn   P: pull over   R: reset car"),
 		W * 0.5f, H - 100 * U, FLinearColor(0.85f, 0.85f, 0.85f), 1.0f, true);
 	Text(TEXT("C: camera (chase / far / hood / cockpit / bumper / TV)   Q/E: look left/right   V: look back   B: mirror   Esc: pause   M: mute   F: fullscreen"),

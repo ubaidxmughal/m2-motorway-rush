@@ -156,5 +156,8 @@ private:
 	UPROPERTY() TObjectPtr<class UProceduralMeshComponent> DentMesh;
 	struct FDentSection { TArray<FVector> V, N; TArray<int32> T; TArray<FVector2D> UV; TArray<FProcMeshTangent> Tan; };
 	TArray<FDentSection> DentSections;
+	/** rips the crumpled triangles near P (mesh space) off the body as a flying physics panel */
+	void TearPanel(const FVector& P, float Radius, const FVector& PushDirWorld, float Strength);
+	TArray<uint8> GlassBroken;
 	void UpdateLampVisibility(bool bIndL, bool bIndR);
 };

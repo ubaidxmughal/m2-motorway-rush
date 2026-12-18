@@ -102,7 +102,7 @@ public:
 	bool bMirrorOn = true;
 	static const TCHAR* CamName(EM2Cam M);
 	class UTextureRenderTarget2D* GetMirrorTexture() const { return MirrorRT; }
-	bool ShowMirror() const { return bMirrorOn && MirrorRT && CamMode != EM2Cam::TV && State != EM2RaceState::Menu; }
+	bool ShowMirror() const { return bMirrorOn && MirrorRT && CamMode != EM2Cam::TV && (State != EM2RaceState::Menu || bTestMode); }   // [DrivingTest] mirror in the yard too
 
 	// --- pause menu / options ---
 	bool bPaused = false;
@@ -131,7 +131,18 @@ public:
 
 	void Message(const FString& Text, const FLinearColor& Color = FLinearColor::White, float Duration = 2.5f, bool bBig = false);
 
+	// [DrivingTest] DLIMS test yard (M2DrivingTest.h). While bTestMode is on, traffic / police / fuel / scoring are
+	// skipped and the HUD hands over to the yard.
+	bool bTestMode = false;
+	float TestCamLift = 0.f;          // extra chase-camera height in the yard (cm)
+	UPROPERTY()
+	TObjectPtr<class AM2DrivingTest> DrivingTest;
+	void SetTestMode(bool bOn);
+	AWheeledVehiclePawn* GetPlayerCar() const { return Player; }
+	UChaosWheeledVehicleMovementComponent* GetPlayerMove() const { return Move; }
+
 private:
+	void OnDrivingTestKey();          // [DrivingTest] L on the title screen
 	// setup
 	void BindKeys();
 	void FindPlayer();
@@ -194,6 +205,9 @@ private:
 	float SlowMoT = 0;
 	FVector DentDir(class AM2Car* Car, const FVector& At) const;
 	void UpdateCrashTest(float Dt);
+	void ApplyDamageToHandling();
+	bool bDamageWarned = false;
+	float HitSettle = 0.f;
 	bool bCrashTest = FParse::Param(FCommandLine::Get(), TEXT("crashtest"));
 	float TestHitTime = -1.f, TestWait = 3.f;
 	int32 TestHits = 0;

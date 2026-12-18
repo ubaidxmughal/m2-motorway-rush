@@ -445,6 +445,7 @@ void AM2Car::Dent(const FVector& WorldPoint, const FVector& WorldDir, float Stre
 		DentMesh->SetRelativeTransform(BodyMesh->GetRelativeTransform());
 		const int32 NumSec = RD->LODResources[0].Sections.Num();
 		DentSections.SetNum(NumSec);
+		GlassBroken.SetNumZeroed(NumSec);
 		for (int32 i = 0; i < NumSec; ++i)
 		{
 			FDentSection& D = DentSections[i];
@@ -494,7 +495,94 @@ void AM2Car::Dent(const FVector& WorldPoint, const FVector& WorldDir, float Stre
 				D.N[i] = Nn;
 			}
 		DentMesh->UpdateMeshSection(s, D.V, D.N, D.UV, TArray<FColor>(), D.Tan);
+		// safety glass on the hit side shatters: goes milky and crazed
+		if (Strength > 6.f && GlassBroken.IsValidIndex(s) && !GlassBroken[s])
+		{
+			UMaterialInterface* M = DentMesh->GetMaterial(s);
+			const FString Nm = M ? M->GetName().ToLower() : FString();
+			if (Nm.Contains(TEXT("glass")) || Nm.Contains(TEXT("window")) || Nm.Contains(TEXT("glas")) || Nm.Contains(TEXT("windshield")))
+			{
+				static TWeakObjectPtr<UMaterialInstanceDynamic> Shattered;
+				if (!Shattered.IsValid()) { Shattered = AM2Road::MakeColorMaterial(GetTransientPackage(), FLinearColor(0.62f, 0.66f, 0.68f), 0.55f, 0.1f); Shattered->AddToRoot(); }
+				DentMesh->SetMaterial(s, Shattered.Get());
+				GlassBroken[s] = 1;
+			}
+		}
 	}
+	// a big enough blow tears the crumpled panel clean off
+	if (Strength > 9.f) TearPanel(P, R * FMath::Clamp(Strength / 40.f, 0.3f, 0.6f), WorldDir, Strength);
+}
+
+void AM2Car::TearPanel(const FVector& P, float Radius, const FVector& PushDirWorld, float Strength)
+{
+	if (!DentMesh) return;
+	const float R2 = Radius * Radius;
+	UProceduralMeshComponent* Piece = nullptr;
+	AActor* Holder = nullptr;
+	TArray<FVector> Hull;
+	for (int32 s = 0; s < DentSections.Num(); ++s)
+	{
+		FDentSection& D = DentSections[s];
+		TArray<int32> Keep, Torn;
+		Keep.Reserve(D.T.Num());
+		for (int32 t = 0; t + 2 < D.T.Num(); t += 3)
+		{
+			const int32 a = D.T[t], b = D.T[t + 1], c = D.T[t + 2];
+			const FVector Cen = (D.V[a] + D.V[b] + D.V[c]) / 3.f;
+			// ragged edge: noise on the tear radius
+			const float Rag = 1.f + 0.35f * FMath::PerlinNoise3D(Cen * 0.05f);
+			if (FVector::DistSquared(Cen, P) < R2 * Rag * Rag) { Torn.Add(a); Torn.Add(b); Torn.Add(c); }
+			else { Keep.Add(a); Keep.Add(b); Keep.Add(c); }
+		}
+		if (Torn.Num() == 0) continue;
+		if (!Piece)
+		{
+			FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Holder = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), DentMesh->GetComponentTransform(), SP);
+			if (!Holder) return;
+			Piece = NewObject<UProceduralMeshComponent>(Holder);
+			Holder->SetRootComponent(Piece);
+			Piece->RegisterComponent();
+			Piece->SetWorldTransform(DentMesh->GetComponentTransform());
+			Piece->bUseComplexAsSimpleCollision = false;
+		}
+		// compact the torn triangles into their own vertex list
+		TMap<int32, int32> Remap;
+		TArray<FVector> PV, N; TArray<FVector2D> UV; TArray<FProcMeshTangent> Tan; TArray<int32> T;
+		for (int32 Idx : Torn)
+		{
+			int32* Found = Remap.Find(Idx);
+			if (!Found)
+			{
+				Found = &Remap.Add(Idx, PV.Num());
+				PV.Add(D.V[Idx]); N.Add(D.N[Idx]); UV.Add(D.UV.IsValidIndex(Idx) ? D.UV[Idx] : FVector2D::ZeroVector);
+				if (D.Tan.IsValidIndex(Idx)) Tan.Add(D.Tan[Idx]);
+				Hull.Add(D.V[Idx]);
+			}
+			T.Add(*Found);
+		}
+		if (Tan.Num() != PV.Num()) Tan.Reset();
+		const int32 PS = Piece->GetNumSections();
+		Piece->CreateMeshSection(PS, PV, T, N, UV, TArray<FColor>(), Tan, false);
+		Piece->SetMaterial(PS, DentMesh->GetMaterial(s));
+		// the body keeps a hole where it came from
+		D.T = Keep;
+		DentMesh->CreateMeshSection(s, D.V, D.T, D.N, D.UV, TArray<FColor>(), D.Tan, false);
+	}
+	if (!Piece || Hull.Num() < 4) { if (Holder) Holder->Destroy(); return; }
+	if (Hull.Num() > 200) { TArray<FVector> Thin; for (int32 i = 0; i < Hull.Num(); i += Hull.Num() / 200 + 1) Thin.Add(Hull[i]); Hull = Thin; }
+	Piece->AddCollisionConvexMesh(Hull);
+	Piece->SetCollisionObjectType(ECC_PhysicsBody);
+	Piece->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Piece->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	Piece->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Piece->SetSimulatePhysics(true);
+	Piece->SetMassOverrideInKg(NAME_None, 12.f, true);
+	const FVector Base = Box->IsSimulatingPhysics() ? Box->GetPhysicsLinearVelocity() : GetActorForwardVector() * (FMath::Abs(V) * 100.f);
+	const FVector Out = -PushDirWorld.GetSafeNormal();   // flies away from the car, back toward the hit
+	Piece->SetPhysicsLinearVelocity(Base * 0.8f + (Out * 0.7f + FVector(0, 0, 0.6f)).GetSafeNormal() * (250.f + Strength * 25.f));
+	Piece->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(180.f, 600.f));
+	Holder->SetLifeSpan(25.f);
 }
 
 void AM2Car::Knock(float LatSpeed, float YawRate, float SpeedLoss)
@@ -529,13 +617,23 @@ void AM2Car::BecomeWreck(const FVector& DeltaV, const FVector& At)
 	static TWeakObjectPtr<UPhysicalMaterial> Scrub;
 	if (!Scrub.IsValid()) { Scrub = NewObject<UPhysicalMaterial>(GetTransientPackage()); Scrub->AddToRoot(); Scrub->Friction = 0.75f; Scrub->Restitution = 0.12f; }
 	Box->SetPhysMaterialOverride(Scrub.Get());
-	Box->SetCenterOfMass(FVector(0, 0, -Box->GetUnscaledBoxExtent().Z * 0.45f));
+	Box->SetCenterOfMass(FVector(0, 0, -Box->GetUnscaledBoxExtent().Z * 0.7f));
 	Box->SetPhysicsLinearVelocity(Carried + Lateral);
 	Box->SetPhysicsAngularVelocityInDegrees(FVector(0, 0, KnockYawRate));
 	// the hit itself, applied where it happened: an off-centre blow spins the car, a low one can roll it
-	const FVector Where = At.IsNearlyZero() ? GetActorLocation() : At;
+	FVector Where = At.IsNearlyZero() ? GetActorLocation() : At;
+	const bool bViolent = DeltaV.Z > 100.f;
+	if (!bViolent)
+	{
+		// ordinary crash: the car stays on its wheels; it slides and spins (pitch / roll locked)
+		Box->BodyInstance.bLockXRotation = true;
+		Box->BodyInstance.bLockYRotation = true;
+		Box->BodyInstance.SetDOFLock(EDOFMode::SixDOF);
+		Where.Z = Box->GetCenterOfMass().Z;   // push at the balance point: no wheelies
+	}
 	Box->AddImpulseAtLocation(DeltaV * Mass, Where);
-	Box->AddAngularImpulseInDegrees(FVector(FMath::FRandRange(-40.f, 40.f), FMath::FRandRange(-20.f, 20.f), 0) * Mass, NAME_None);
+	// only a violent blow (big upward component) gets a random tumble
+	if (DeltaV.Z > 100.f) Box->AddAngularImpulseInDegrees(FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-15.f, 15.f), 0) * Mass, NAME_None);
 	SetBraking(true);
 }
 
